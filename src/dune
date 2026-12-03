@@ -14,6 +14,7 @@
 
 (library
  (name jsonx)
+ (public_name jsonx)
  (preprocess
   (pps ppx_jane))
  (foreign_stubs
