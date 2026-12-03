@@ -1,0 +1,28 @@
+; Jsonx: the yyjson-based JSON toolkit.
+;
+;   Jsonx.Dec  decoder combinators over a parsed yyjson document
+;   Jsonx.Enc  runtime of the generated direct yyjson encoders
+;   Jsonx.Dbn  runtime of the C readers `jsondec_gen gen-dbn` generates (see
+;              jsondec_dbn.h): one frame pool and the record writers, shared by
+;              every generated reader in a program. It has no OCaml values; name
+;              it with `module _ = Jsonx.Dbn` so that dune's unused-libs check
+;              sees the dependency. A consumer includes the header through a
+;              copy_files of jsondec_dbn.h.
+;
+; gen/ holds the generator (the jsondec_gen executable) that emits code against
+; this library.
+
+(library
+ (name jsonx)
+ (preprocess
+  (pps ppx_jane))
+ (foreign_stubs
+  (language c)
+  (names jsondec_dbn)
+  (flags :standard -O2))
+ (install_c_headers jsondec_dbn)
+ (libraries
+  ; janestreet
+  core
+  ; external
+  yyjson))

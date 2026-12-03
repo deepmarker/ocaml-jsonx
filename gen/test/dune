@@ -1,0 +1,287 @@
+(test
+ (name test_jsondec_gen)
+ (modules test_jsondec_gen)
+ (deps
+  (glob_files schemas/*.json))
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  alcotest
+  ; internal
+  jsondec_gen))
+
+; The generated decoder is checked in and diffed on every build. Generated
+; code that nobody reads is generated code nobody notices going wrong, so a
+; change to the generator shows up here as a reviewable diff rather than as
+; a silent change in behaviour. Artefacts are named *.ml.actual rather than
+; *.actual.ml so dune does not try to compile them as modules of the test.
+
+(rule
+ (target book_ticker.ml.actual)
+ (deps
+  (:schema schemas/binance-book-ticker.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff book_ticker.ml.expected book_ticker.ml.actual)))
+
+(rule
+ (target book_ticker.mli.actual)
+ (deps
+  (:schema schemas/binance-book-ticker.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -intf -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff book_ticker.mli.expected book_ticker.mli.actual)))
+
+; Depth exercises what bookTicker cannot: $defs, a $ref, an array, a
+; positional tuple, a const discriminator and an optional member.
+
+(rule
+ (target depth_update.ml.actual)
+ (deps
+  (:schema schemas/binance-depth-update.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff depth_update.ml.expected depth_update.ml.actual)))
+
+(rule
+ (target depth_update.mli.actual)
+ (deps
+  (:schema schemas/binance-depth-update.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -intf -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff depth_update.mli.expected depth_update.mli.actual)))
+
+; The stream event exercises what neither of the others can: a discriminated
+; oneOf, object $defs emitted as records, and a union nested inside an
+; envelope record rather than sitting at the root.
+
+(rule
+ (target stream_event.ml.actual)
+ (deps
+  (:schema schemas/binance-stream-event.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff stream_event.ml.expected stream_event.ml.actual)))
+
+(rule
+ (target stream_event.mli.actual)
+ (deps
+  (:schema schemas/binance-stream-event.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen %{schema} -intf -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff stream_event.mli.expected stream_event.mli.actual)))
+
+(rule
+ (target meta_sample.ml.actual)
+ (deps
+  (:schema schemas/meta-sample.json)
+  (:meta schemas/meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-meta %{schema} %{meta} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff meta_sample.ml.expected meta_sample.ml.actual)))
+
+(rule
+ (target meta_sample.mli.actual)
+ (deps
+  (:schema schemas/meta-sample.json)
+  (:meta schemas/meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-meta %{schema} %{meta} -intf -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff meta_sample.mli.expected meta_sample.mli.actual)))
+
+(rule
+ (target meta_sample.cpp.actual)
+ (deps
+  (:schema schemas/meta-sample.json)
+  (:meta schemas/meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-meta %{schema} %{meta} -cpp -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff meta_sample.cpp.expected meta_sample.cpp.actual)))
+
+(rule
+ (target dbn_trade.c.actual)
+ (deps
+  (:schema schemas/dbn-trade.json)
+  (:mapping schemas/dbn-trade.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_trade.c.expected dbn_trade.c.actual)))
+
+(rule
+ (target dbn_trade.h.actual)
+ (deps
+  (:schema schemas/dbn-trade.json)
+  (:mapping schemas/dbn-trade.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_trade.h.expected dbn_trade.h.actual)))
+
+(rule
+ (target dbn_book.c.actual)
+ (deps
+  (:schema schemas/dbn-book.json)
+  (:mapping schemas/dbn-book.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_book.c.expected dbn_book.c.actual)))
+
+(rule
+ (target dbn_book.h.actual)
+ (deps
+  (:schema schemas/dbn-book.json)
+  (:mapping schemas/dbn-book.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_book.h.expected dbn_book.h.actual)))
+
+(rule
+ (target dbn_okx_trades.c.actual)
+ (deps
+  (:schema schemas/dbn-okx-trades.json)
+  (:mapping schemas/dbn-okx-trades.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_trades.c.expected dbn_okx_trades.c.actual)))
+
+(rule
+ (target dbn_okx_trades.h.actual)
+ (deps
+  (:schema schemas/dbn-okx-trades.json)
+  (:mapping schemas/dbn-okx-trades.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_trades.h.expected dbn_okx_trades.h.actual)))
+
+(rule
+ (target dbn_okx_books.c.actual)
+ (deps
+  (:schema schemas/dbn-okx-books.json)
+  (:mapping schemas/dbn-okx-books.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_books.c.expected dbn_okx_books.c.actual)))
+
+(rule
+ (target dbn_okx_books.h.actual)
+ (deps
+  (:schema schemas/dbn-okx-books.json)
+  (:mapping schemas/dbn-okx-books.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_books.h.expected dbn_okx_books.h.actual)))
+
+(rule
+ (target dbn_okx_bbo.c.actual)
+ (deps
+  (:schema schemas/dbn-okx-bbo.json)
+  (:mapping schemas/dbn-okx-bbo.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_bbo.c.expected dbn_okx_bbo.c.actual)))
+
+(rule
+ (target dbn_okx_bbo.h.actual)
+ (deps
+  (:schema schemas/dbn-okx-bbo.json)
+  (:mapping schemas/dbn-okx-bbo.dbn.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff dbn_okx_bbo.h.expected dbn_okx_bbo.h.actual)))

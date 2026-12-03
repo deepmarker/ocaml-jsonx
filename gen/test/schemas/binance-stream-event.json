@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "binance/stream-event",
+  "title": "StreamEvent",
+  "description": "A combined-stream frame: the stream name, and the event it carries selected by its own \"e\" discriminator.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["stream", "data"],
+  "properties": {
+    "stream": {
+      "type": "string"
+    },
+    "data": {
+      "oneOf": [
+        { "$ref": "#/$defs/depth_update" },
+        { "$ref": "#/$defs/trade" }
+      ],
+      "x-ocaml-discriminator": "e"
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "string", "x-ocaml-converter": "decimal" },
+        { "type": "string", "x-ocaml-converter": "decimal" }
+      ]
+    },
+    "depth_update": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["e", "E", "s", "U", "u", "b", "a"],
+      "properties": {
+        "e": { "const": "depthUpdate", "x-ocaml-name": "event" },
+        "E": {
+          "type": "integer",
+          "x-ocaml-name": "event_time",
+          "x-ocaml-repr": "int64"
+        },
+        "s": { "type": "string", "x-ocaml-name": "symbol" },
+        "U": {
+          "type": "integer",
+          "x-ocaml-name": "first_update_id",
+          "x-ocaml-repr": "int64"
+        },
+        "u": {
+          "type": "integer",
+          "x-ocaml-name": "last_update_id",
+          "x-ocaml-repr": "int64"
+        },
+        "pu": {
+          "type": "integer",
+          "x-ocaml-name": "prev_update_id",
+          "x-ocaml-repr": "int64"
+        },
+        "b": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" },
+          "x-ocaml-name": "bids"
+        },
+        "a": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" },
+          "x-ocaml-name": "asks"
+        }
+      }
+    },
+    "trade": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["e", "E", "s", "t", "p", "q", "m"],
+      "properties": {
+        "e": { "const": "trade", "x-ocaml-name": "event" },
+        "E": {
+          "type": "integer",
+          "x-ocaml-name": "event_time",
+          "x-ocaml-repr": "int64"
+        },
+        "T": {
+          "type": "integer",
+          "x-ocaml-name": "trade_time",
+          "x-ocaml-converter": "timestamp"
+        },
+        "s": { "type": "string", "x-ocaml-name": "symbol" },
+        "t": {
+          "type": "integer",
+          "x-ocaml-name": "trade_id",
+          "x-ocaml-repr": "int64"
+        },
+        "p": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "price"
+        },
+        "q": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "qty"
+        },
+        "m": { "type": "boolean", "x-ocaml-name": "buyer_is_maker" }
+      }
+    }
+  }
+}

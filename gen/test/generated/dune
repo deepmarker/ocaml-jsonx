@@ -1,0 +1,94 @@
+; The decoders are generated from the schemas on every build, so they
+; cannot drift from the schemas. The golden files in the parent directory
+; make a change to the generator reviewable; this directory proves the
+; generated output actually compiles and decodes a real frame, which a text
+; diff cannot.
+
+(copy_files
+ (files ../schemas/*.json))
+
+(rule
+ (targets book_ticker.ml book_ticker.mli)
+ (deps
+  (:schema binance-book-ticker.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen %{schema} -o book_ticker.ml)
+   (run %{gen} gen %{schema} -intf -o book_ticker.mli))))
+
+(rule
+ (targets depth_update.ml depth_update.mli)
+ (deps
+  (:schema binance-depth-update.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen %{schema} -o depth_update.ml)
+   (run %{gen} gen %{schema} -intf -o depth_update.mli))))
+
+(rule
+ (targets stream_event.ml stream_event.mli)
+ (deps
+  (:schema binance-stream-event.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen %{schema} -o stream_event.ml)
+   (run %{gen} gen %{schema} -intf -o stream_event.mli))))
+
+(library
+ (name gen_decoders)
+ (modules book_ticker depth_update stream_event)
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  yyjson
+  ; internal
+  jsonx))
+
+(test
+ (name test_generated)
+ (modules test_generated)
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  alcotest
+  ; internal
+  gen_decoders
+  jsonx))
+
+; The metadata reader for schemas/meta-sample.json, generated from its
+; projection and compiled against simdjson, so the behaviour test below runs
+; the C++ the generator actually emits.
+
+(rule
+ (targets meta_sample.ml meta_sample.mli meta_sample.cpp)
+ (deps
+  (:schema meta-sample.json)
+  (:meta meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen-meta %{schema} %{meta} -o meta_sample.ml)
+   (run %{gen} gen-meta %{schema} %{meta} -intf -o meta_sample.mli)
+   (run %{gen} gen-meta %{schema} %{meta} -cpp -o meta_sample.cpp))))
+
+(test
+ (name test_meta)
+ (modules test_meta meta_sample)
+ (foreign_stubs
+  (language cxx)
+  (names meta_sample)
+  (flags :standard -O2 -std=c++17))
+ (link_flags
+  (-cclib -lsimdjson -cclib -lstdc++))
+ (preprocess
+  (pps ppx_jane))
+ (libraries core alcotest))

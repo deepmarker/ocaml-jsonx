@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bybit/ws/public-trade",
+  "title": "PublicTradeWire",
+  "description": "A publicTrade.<symbol> push on Bybit's v5 public WebSocket for spot, linear and inverse: the envelope and a batch of fills. Documented in doc/bybit/docs/docs/v5/websocket/public/trade.mdx. Deviations from the documentation, observed on the live linear and spot feeds (2026-10-02, 3342 fills over eight symbols): every push says type snapshot although it is a batch of new fills, not a book; L is absent on every spot fill, as documented ('unique field for perps and futures'); i, which the documentation types as a plain string and whose example is a UUID, is a decimal number on a quarter of the fills, so it is not declared as a UUID; the option and spread feeds have another shape and are not described here.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["topic", "ts", "data"],
+  "properties": {
+    "topic": {
+      "type": "string",
+      "description": "publicTrade.<symbol>. The symbol may itself contain dots (a decimal option strike), so it is whatever follows the first dot."
+    },
+    "type": {
+      "enum": ["snapshot", "delta"],
+      "x-ocaml-name": "typ",
+      "description": "Absent reads as snapshot, as the worker's decoder has always taken it."
+    },
+    "ts": {
+      "type": "integer",
+      "x-ocaml-repr": "int64",
+      "description": "Milliseconds since the epoch: when the system produced the push."
+    },
+    "data": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/fill" }
+    }
+  },
+  "$defs": {
+    "fill": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["T", "s", "S", "v", "p", "i", "BT", "seq"],
+      "properties": {
+        "T": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "time",
+          "description": "Milliseconds since the epoch: when the fill happened in the matching engine."
+        },
+        "s": { "type": "string", "x-ocaml-name": "symbol" },
+        "S": {
+          "enum": ["Buy", "Sell"],
+          "x-ocaml-name": "side",
+          "description": "The taker's side, so the aggressor."
+        },
+        "v": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "size",
+          "description": "Trade size, in the instrument's base currency."
+        },
+        "p": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "price"
+        },
+        "L": {
+          "type": "string",
+          "x-ocaml-name": "tick_direction",
+          "description": "PlusTick, ZeroPlusTick, MinusTick or ZeroMinusTick. Perps and futures only."
+        },
+        "i": {
+          "type": "string",
+          "x-ocaml-name": "trade_id",
+          "description": "A UUID on some symbols and a decimal number on others: see the schema description."
+        },
+        "BT": { "type": "boolean", "x-ocaml-name": "block_trade" },
+        "RPI": { "type": "boolean", "x-ocaml-name": "rpi" },
+        "seq": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "description": "Cross sequence."
+        }
+      }
+    }
+  }
+}

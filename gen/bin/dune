@@ -1,0 +1,6 @@
+(executable
+ (public_name jsondec_gen)
+ (name main)
+ (preprocess
+  (pps ppx_jane))
+ (libraries core core_unix.command_unix jsondec_gen))

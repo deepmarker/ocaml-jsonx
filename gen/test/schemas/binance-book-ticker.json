@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "binance/book-ticker",
+  "title": "BookTicker",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["u", "s", "b", "B", "a", "A"],
+  "properties": {
+    "u": {
+      "type": "integer",
+      "x-ocaml-name": "update_id",
+      "x-ocaml-repr": "int64"
+    },
+    "s": {
+      "type": "string",
+      "x-ocaml-name": "symbol"
+    },
+    "b": {
+      "type": "string",
+      "x-ocaml-name": "bid_px",
+      "x-ocaml-converter": "decimal"
+    },
+    "B": {
+      "type": "string",
+      "x-ocaml-name": "bid_qty",
+      "x-ocaml-converter": "decimal"
+    },
+    "a": {
+      "type": "string",
+      "x-ocaml-name": "ask_px",
+      "x-ocaml-converter": "decimal"
+    },
+    "A": {
+      "type": "string",
+      "x-ocaml-name": "ask_qty",
+      "x-ocaml-converter": "decimal"
+    }
+  }
+}

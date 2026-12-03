@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bybit/ws/orderbook",
+  "title": "OrderbookWire",
+  "description": "An orderbook.<levels>.<symbol> push on Bybit's v5 public WebSocket for spot, linear and inverse, with a level count in place of <levels> (1, 50, 200, 500, 1000): a snapshot, then deltas. Documented in doc/bybit/docs/docs/v5/websocket/public/orderbook.mdx. Observed on the live linear and spot feeds (2026-10-02, 26,472 pushes of orderbook.50 and orderbook.200): cts is on every push and cs on none; levels are always [price, size]; a delta removes a level by sending size 0. The rpi book (three-element levels) and the full book (no snapshot) are other feeds and are not described here.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "topic",
+    "ts",
+    "data"
+  ],
+  "properties": {
+    "topic": {
+      "type": "string",
+      "description": "orderbook.<levels>.<symbol>."
+    },
+    "type": {
+      "enum": [
+        "snapshot",
+        "delta"
+      ],
+      "x-ocaml-name": "typ",
+      "description": "Absent reads as snapshot, as the worker's decoder has always taken it."
+    },
+    "ts": {
+      "type": "integer",
+      "x-ocaml-repr": "int64",
+      "description": "Milliseconds since the epoch: when the system produced the push."
+    },
+    "cts": {
+      "type": "integer",
+      "x-ocaml-repr": "int64",
+      "description": "Milliseconds since the epoch: when the matching engine produced the data. Correlates with T on the trade feed."
+    },
+    "cs": {
+      "type": "integer",
+      "x-ocaml-repr": "int64",
+      "description": "Cross sequence."
+    },
+    "data": {
+      "$ref": "#/$defs/book"
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "description": "Price."
+        },
+        {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "description": "Size at the price; 0 removes the level."
+        }
+      ]
+    },
+    "book": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "s",
+        "b",
+        "a",
+        "u",
+        "seq"
+      ],
+      "properties": {
+        "s": {
+          "type": "string",
+          "x-ocaml-name": "symbol"
+        },
+        "b": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/level"
+          },
+          "x-ocaml-name": "bids"
+        },
+        "a": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/level"
+          },
+          "x-ocaml-name": "asks"
+        },
+        "u": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "update_id",
+          "description": "Update id. A delta's is one more than the last; 1 means the service restarted and the push is a snapshot."
+        },
+        "seq": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "description": "Cross sequence."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "okx/ws/bbo",
+  "title": "BboWire",
+  "description": "A bbo-tbt push on OKX's v5 public WebSocket: the best level of each side, pushed when either changes, at most every 10 ms. Documented in doc/okx/ws-market-channels.txt. Observed on the live feed (2026-10-02, 5485 pushes over eight instruments): one element in data, and every push had a level on both sides, so what a one-sided book pushes is not observed (the mapping reads an empty array as a side with no level); levels are [price, size, deprecated, count]; there is no action, checksum or prevSeqId; ts is the matching engine's time, as the documentation says.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["arg", "data"],
+  "properties": {
+    "arg": { "$ref": "#/$defs/arg" },
+    "data": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/quote" }
+    }
+  },
+  "$defs": {
+    "arg": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["channel", "instId"],
+      "properties": {
+        "channel": { "type": "string" },
+        "instId": { "type": "string", "x-ocaml-name": "inst_id" }
+      }
+    },
+    "level": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "string", "x-ocaml-converter": "decimal", "description": "Price." },
+        { "type": "string", "x-ocaml-converter": "decimal", "description": "Size." },
+        { "type": "string", "description": "Deprecated: always 0." },
+        { "type": "string", "description": "Number of orders at the price." }
+      ]
+    },
+    "quote": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["asks", "bids", "ts", "seqId"],
+      "properties": {
+        "asks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" }
+        },
+        "bids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" }
+        },
+        "ts": {
+          "type": "string",
+          "description": "Milliseconds since the epoch, as a string of digits: when the matching engine produced the quote."
+        },
+        "seqId": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "seq_id"
+        }
+      }
+    }
+  }
+}

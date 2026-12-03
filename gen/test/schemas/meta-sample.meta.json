@@ -1,0 +1,17 @@
+{
+  "name": "meta_sample",
+  "reject_if_present": ["error"],
+  "fields": [
+    { "name": "kind", "path": ["head", "kind"] },
+    { "name": "n", "path": ["head", "n"], "read": "int" },
+    { "name": "opt_id", "path": ["opt", "id"], "read": "int" },
+    { "name": "min_ts", "path": ["levels", "*", "ts"], "read": "digits", "reduce": "min" },
+    { "name": "max_seq", "path": ["levels", "*", "seq"], "read": "int", "reduce": "max" },
+    { "name": "first_tag", "path": ["levels", "*", "tag"], "reduce": "first" },
+    { "name": "last_name", "path": ["names", "*"], "reduce": "last" },
+    { "name": "weird", "path": ["we\"ird?"] },
+    { "name": "one_id", "path": ["either", "id"] },
+    { "name": "first_id", "path": ["either", "*", "id"], "reduce": "first" },
+    { "name": "min_at", "path": ["either", "*", "at"], "read": "int", "reduce": "min" }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "dbn_okx_trades",
+  "schema": "dbn-okx-trades.json",
+  "description": "A trades push as DBN MBP-0 trades, one per element of data. The worker would publish this channel to Aeron; the instrument id, the size scale and the receive time come from the lane at emit time. OKX stamps one time on a fill, so the transit is measured from it. The sequence is the trade id (the last of the aggregation), reduced into u32.",
+  "when": { "path": ["arg", "channel"], "equals": "trades" },
+  "meta": [
+    { "name": "channel", "path": ["arg", "channel"] },
+    { "name": "inst_id", "path": ["arg", "instId"] },
+    { "name": "ts_ms", "path": ["data", "*", "ts"], "read": "digits", "reduce": "min" }
+  ],
+  "records": {
+    "kind": "trade",
+    "each": ["data", "*"],
+    "price": { "path": ["px"], "scale": "price" },
+    "size": { "path": ["sz"], "scale": "qty" },
+    "side": { "path": ["side"], "map": { "buy": "B", "sell": "A" } },
+    "ts_event": { "path": ["ts"], "unit": "ms" },
+    "sequence": { "path": ["tradeId"], "reduce": "u32" },
+    "transit_from": "ts_event"
+  }
+}

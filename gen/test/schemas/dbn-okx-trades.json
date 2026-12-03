@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "okx/ws/trades",
+  "title": "TradesWire",
+  "description": "A trades push on OKX's v5 public WebSocket: a taker order's fills at one price, aggregated (count says how many). Documented in doc/okx/ws-market-channels.txt. Observed on the live feed (2026-10-02, 1491 pushes over eight instruments): data holds one element in every push, and the mapping reads every element it finds; the numbers are strings of digits, as the documentation says, except seqId, which is an integer and, as documented, is shared by fills that happen together. The business channel trades-all has the same shape and is a different feed, selected by its channel name.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["arg", "data"],
+  "properties": {
+    "arg": { "$ref": "#/$defs/arg" },
+    "data": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/trade" }
+    }
+  },
+  "$defs": {
+    "arg": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["channel", "instId"],
+      "properties": {
+        "channel": { "type": "string" },
+        "instId": { "type": "string", "x-ocaml-name": "inst_id" }
+      }
+    },
+    "trade": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["instId", "tradeId", "px", "sz", "side", "ts"],
+      "properties": {
+        "instId": { "type": "string", "x-ocaml-name": "inst_id" },
+        "tradeId": {
+          "type": "string",
+          "x-ocaml-name": "trade_id",
+          "description": "The last trade id of the aggregation, a decimal number."
+        },
+        "px": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "price"
+        },
+        "sz": {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "x-ocaml-name": "size",
+          "description": "Contracts for derivatives, base currency for spot."
+        },
+        "side": {
+          "enum": ["buy", "sell"],
+          "description": "The taker's side, so the aggressor."
+        },
+        "ts": {
+          "type": "string",
+          "description": "Milliseconds since the epoch, as a string of digits: when the order filled."
+        },
+        "count": {
+          "type": "string",
+          "description": "How many fills the push aggregates."
+        },
+        "source": { "type": "string" },
+        "seqId": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "seq_id"
+        }
+      }
+    }
+  }
+}

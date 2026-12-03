@@ -1,0 +1,11 @@
+(library
+ (name jsondec_gen)
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  yyjson
+  ; internal
+  jsonx))

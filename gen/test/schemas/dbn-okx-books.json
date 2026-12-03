@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "okx/ws/books",
+  "title": "BooksWire",
+  "description": "A book push on OKX's v5 public WebSocket: books, books5 and the other full-book channels share this shape. Documented in doc/okx/ws-market-channels.txt. Observed on the live feed (2026-10-02, 4009 pushes of books over eight instruments): data holds one element in every push, which the mapping reads; levels are [price, size, deprecated, count], every number a string; action is on every books push and is absent on books5 and bbo-tbt, which push a complete snapshot each time (so absent reads as snapshot); checksum is 0, as the documentation says it now is; prevSeqId is -1 on a snapshot. books-rpi has the same shape with another meaning for the third level slot and is a different book, selected by its channel name. A push with seqId equal to prevSeqId has no change, and one with a seqId below prevSeqId is a sequence reset (both documented): the schema does not distinguish them.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["arg", "data"],
+  "properties": {
+    "arg": { "$ref": "#/$defs/arg" },
+    "action": {
+      "enum": ["snapshot", "update"],
+      "description": "Absent on the channels that push a snapshot every time."
+    },
+    "data": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/book" }
+    }
+  },
+  "$defs": {
+    "arg": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["channel", "instId"],
+      "properties": {
+        "channel": { "type": "string" },
+        "instId": { "type": "string", "x-ocaml-name": "inst_id" }
+      }
+    },
+    "level": {
+      "type": "array",
+      "prefixItems": [
+        { "type": "string", "x-ocaml-converter": "decimal", "description": "Price." },
+        {
+          "type": "string",
+          "x-ocaml-converter": "decimal",
+          "description": "Size at the price; 0 removes the level."
+        },
+        { "type": "string", "description": "Deprecated: always 0 on books." },
+        { "type": "string", "description": "Number of orders at the price." }
+      ]
+    },
+    "book": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["asks", "bids", "ts", "seqId"],
+      "properties": {
+        "asks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" }
+        },
+        "bids": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/level" }
+        },
+        "ts": {
+          "type": "string",
+          "description": "Milliseconds since the epoch, as a string of digits: when the book was generated."
+        },
+        "checksum": { "type": "integer", "x-ocaml-repr": "int64" },
+        "prevSeqId": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "prev_seq_id",
+          "description": "The last message's seqId; -1 on a snapshot."
+        },
+        "seqId": {
+          "type": "integer",
+          "x-ocaml-repr": "int64",
+          "x-ocaml-name": "seq_id"
+        }
+      }
+    }
+  }
+}

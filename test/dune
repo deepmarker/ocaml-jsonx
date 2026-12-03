@@ -1,0 +1,12 @@
+(test
+ (name test_jsondec)
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  alcotest
+  yyjson
+  ; internal
+  jsonx))

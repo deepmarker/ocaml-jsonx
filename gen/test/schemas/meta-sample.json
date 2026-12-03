@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "test/meta-sample",
+  "title": "Sample",
+  "description": "Exercises the metadata projection: a $ref, required and optional members at depth, an optional object, arrays of objects and of scalars, a member that is an object or an array by its JSON type, and a key that needs escaping in C++.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["head"],
+  "properties": {
+    "head": { "$ref": "#/$defs/head" },
+    "opt": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" } }
+    },
+    "levels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "seq": { "type": "integer" },
+          "ts": { "type": "string" },
+          "tag": { "type": "string" }
+        }
+      }
+    },
+    "names": { "type": "array", "items": { "type": "string" } },
+    "either": {
+      "oneOf": [
+        { "$ref": "#/$defs/one" },
+        { "type": "array", "items": { "$ref": "#/$defs/many" } }
+      ]
+    },
+    "we\"ird?": { "type": "string", "x-ocaml-name": "weird" }
+  },
+  "$defs": {
+    "one": {
+      "type": "object",
+      "properties": { "id": { "type": "string" } }
+    },
+    "many": {
+      "type": "object",
+      "properties": { "id": { "type": "string" }, "at": { "type": "integer" } }
+    },
+    "head": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string" },
+        "n": { "type": "integer" }
+      }
+    }
+  }
+}

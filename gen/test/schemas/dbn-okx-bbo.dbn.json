@@ -1,0 +1,20 @@
+{
+  "name": "dbn_okx_bbo",
+  "schema": "dbn-okx-bbo.json",
+  "description": "A bbo-tbt push as one DBN MBP-1 quote: the best level of each side with its order count, a side with no level an undefined price and no size (not seen in the capture, where every push had both). ts is the matching engine's time and the venue stamps nothing else, so the transit is measured from it.",
+  "when": { "path": ["arg", "channel"], "equals": "bbo-tbt" },
+  "meta": [
+    { "name": "channel", "path": ["arg", "channel"] },
+    { "name": "inst_id", "path": ["arg", "instId"] },
+    { "name": "ts_ms", "path": ["data", "*", "ts"], "read": "digits", "reduce": "min" },
+    { "name": "seq_id", "path": ["data", 0, "seqId"], "read": "int" }
+  ],
+  "records": {
+    "kind": "quote",
+    "bid": { "path": ["data", 0, "bids"], "price": 0, "size": 1, "count": 3 },
+    "ask": { "path": ["data", 0, "asks"], "price": 0, "size": 1, "count": 3 },
+    "ts_event": { "path": ["data", 0, "ts"], "unit": "ms" },
+    "sequence": { "path": ["data", 0, "seqId"], "reduce": "u32" },
+    "transit_from": "ts_event"
+  }
+}
