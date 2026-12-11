@@ -55,6 +55,7 @@ let known_keywords =
     ; "x-ocaml-repr"
     ; "x-ocaml-converter"
     ; "x-ocaml-discriminator"
+    ; "x-ocaml-nullable"
     ]
 ;;
 
@@ -145,14 +146,24 @@ let rec shape_of ~defs loc value =
   let open Result.Let_syntax in
   let%bind map = members loc value in
   let%bind () = reject_unknown loc map in
-  match Map.find map "$ref" with
-  | Some r ->
-    let rloc = Ir.child loc "$ref" in
-    let%bind target = lift rloc Jsonx.Dec.string r in
-    (match String.chop_prefix target ~prefix:"#/$defs/" with
-     | Some name -> Ok (Ir.Ref name)
-     | None -> errf rloc "only local #/$defs/ references are supported, got %S" target)
-  | None -> shape_of_body ~defs loc map
+  let%bind shape =
+    match Map.find map "$ref" with
+    | Some r ->
+      let rloc = Ir.child loc "$ref" in
+      let%bind target = lift rloc Jsonx.Dec.string r in
+      (match String.chop_prefix target ~prefix:"#/$defs/" with
+       | Some name -> Ok (Ir.Ref name)
+       | None -> errf rloc "only local #/$defs/ references are supported, got %S" target)
+    | None -> shape_of_body ~defs loc map
+  in
+  (* [x-ocaml-nullable] says the member may be [null] on the wire, which the
+     keyword set of the supported subset cannot say of a [$ref] or a bare
+     type. Decoded as an option. *)
+  match Map.find map "x-ocaml-nullable" with
+  | None -> Ok shape
+  | Some v ->
+    let%map nullable = lift (Ir.child loc "x-ocaml-nullable") Jsonx.Dec.bool v in
+    if nullable then Ir.Nullable shape else shape
 
 (* [oneOf] is looked for before [type], [const] and [enum], since a union
    carries none of them. *)

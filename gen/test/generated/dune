@@ -37,9 +37,19 @@
    (run %{gen} gen %{schema} -o stream_event.ml)
    (run %{gen} gen %{schema} -intf -o stream_event.mli))))
 
+(rule
+ (targets nullable_bbo.ml nullable_bbo.mli)
+ (deps
+  (:schema nullable-bbo.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen %{schema} -o nullable_bbo.ml)
+   (run %{gen} gen %{schema} -intf -o nullable_bbo.mli))))
+
 (library
  (name gen_decoders)
- (modules book_ticker depth_update stream_event)
+ (modules book_ticker depth_update stream_event nullable_bbo)
  (preprocess
   (pps ppx_jane))
  (libraries

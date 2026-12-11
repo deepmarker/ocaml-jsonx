@@ -3,6 +3,7 @@ open Alcotest
 module BT = Gen_decoders.Book_ticker
 module DU = Gen_decoders.Depth_update
 module SE = Gen_decoders.Stream_event
+module NB = Gen_decoders.Nullable_bbo
 
 (* Payload shapes as the venue (Binance) actually sends them. *)
 
@@ -35,6 +36,28 @@ let large_update_id () =
   match BT.of_string payload with
   | Error e -> failf "unexpected error: %s" (Jsonx.Dec.to_string_hum e)
   | Ok t -> check int64 "exact at int64 max" Int64.max_value t.BT.update_id
+;;
+
+(* A side with no resting order is [null], a named member can be too, and an
+   absent nullable member is still a missing one. *)
+let nullable_members () =
+  match
+    NB.of_string {|{"coin":"BTC","note":null,"bbo":[{"px":"64247.0","n":3},null]}|}
+  with
+  | Error e -> failf "unexpected error: %s" (Jsonx.Dec.to_string_hum e)
+  | Ok t ->
+    check (option (option string)) "null note is present and null" (Some None) t.NB.note;
+    (match t.NB.bbo with
+     | Some bid, None -> check int "bid orders" 3 bid.NB.n
+     | _ -> fail "expected a bid and no ask");
+    (match NB.of_string {|{"coin":"BTC","bbo":[null,null]}|} with
+     | Ok t -> check bool "both sides empty" true (Option.is_none (fst t.NB.bbo))
+     | Error e -> failf "absent note: %s" (Jsonx.Dec.to_string_hum e));
+    check
+      bool
+      "a null where the schema forbids it is refused"
+      true
+      (Result.is_error (NB.of_string {|{"coin":null,"bbo":[null,null]}|}))
 ;;
 
 let depth_payload =
@@ -198,6 +221,7 @@ let () =
         ; test_case "unknown discriminator" `Quick unknown_discriminator
         ; test_case "absent discriminator" `Quick absent_discriminator
         ] )
+    ; "nullable", [ test_case "null members decode as options" `Quick nullable_members ]
     ; "errors", [ test_case "reports failures" `Quick reports_failures ]
     ]
 ;;

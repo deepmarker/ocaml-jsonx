@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "test/nullable-bbo",
+  "title": "NullableBbo",
+  "description": "Hyperliquid's bbo push: a side with no resting order is null, so a positional member and a named one are both nullable.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["coin", "bbo"],
+  "properties": {
+    "coin": { "type": "string" },
+    "note": { "type": "string", "x-ocaml-nullable": true },
+    "bbo": {
+      "type": "array",
+      "prefixItems": [
+        { "$ref": "#/$defs/level", "x-ocaml-nullable": true },
+        { "$ref": "#/$defs/level", "x-ocaml-nullable": true }
+      ]
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["px", "n"],
+      "properties": {
+        "px": { "type": "string", "x-ocaml-converter": "decimal" },
+        "n": { "type": "integer" }
+      }
+    }
+  }
+}
