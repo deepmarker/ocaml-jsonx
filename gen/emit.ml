@@ -171,6 +171,9 @@ let rec decoder_of_shape (shape : Ir.shape) =
   (* A book level. Decoded by a dedicated reader because a depth frame holds
      dozens of them; it decides exactly what [tuple2] would. *)
   | Tuple [ Scalar Decimal; Scalar Decimal ] -> Ok "Jsonx.Dec.decimal_pair"
+  (* An [action, price, size] level, with its numbers as JSON numbers. *)
+  | Tuple [ Scalar String; Scalar Float; Scalar Float ] ->
+    Ok "Jsonx.Dec.string_float_float"
   | Tuple [ a; b ] ->
     let%bind da = decoder_of_shape a in
     let%map db = decoder_of_shape b in

@@ -609,6 +609,24 @@ let tuple3 fa fb fc value =
     a, b, c
 ;;
 
+(* An [action, price, size] level as Deribit writes a book: a string and two
+   JSON numbers. The numbers are read where yyjson holds them and arrive
+   unboxed, so what is allocated is the tuple, its two boxed floats and the
+   string, not a cursor, an option and a handle per position. Anything the
+   fast path cannot vouch for -- another length, a position of another type,
+   a freed document -- goes through [tuple3], which decides the same values
+   and says the same things about what it found. *)
+let string_float_float value =
+  let price = Yyjson.float_at value ~length:3 1 in
+  let size = Yyjson.float_at value ~length:3 2 in
+  if Float.is_nan price || Float.is_nan size
+  then tuple3 string float float value
+  else (
+    match Yyjson.string_at value ~length:3 0 with
+    | Some action -> action, price, size
+    | None -> tuple3 string float float value)
+;;
+
 let tuple4 fa fb fc fd value =
   match Yyjson.arr_cursor value with
   | None -> wrong_length value ~expected:4 ~got:None

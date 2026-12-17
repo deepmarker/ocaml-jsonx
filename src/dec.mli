@@ -230,6 +230,11 @@ val tuple4
     in place, so the pair is the only allocation. *)
 val decimal_pair : (Decimal.t * Decimal.t) decoder
 
+(** [string_float_float] is [tuple3 string float float] — the same values, the
+    same errors — for the shape a Deribit book level has, [action, price,
+    size]. The two numbers are read in place and arrive unboxed. *)
+val string_float_float : (string * float * float) decoder
+
 (** [union ~discriminator cases] reads the [discriminator] member of an
     object, selects the case whose tag it matches, and runs that case's
     decoder on the whole object — so a case decoder is usable on its own,

@@ -898,6 +898,79 @@ let decimal_pairs () =
     (List.filter_map corpus ~f:disagreement |> Fn.flip List.take 5)
 ;;
 
+(* [string_float_float] is a faster [tuple3 string float float], and nothing
+   else: the same triple or the same refusal on every input, including the ones
+   that make the fast path give up. *)
+let string_float_floats () =
+  let outcome decode json =
+    match dec decode json with
+    | Ok (a, b, c) -> sprintf "%S / %h / %h" a b c
+    | Error e -> "error: " ^ Jsonx.Dec.to_string_hum e
+  in
+  let disagreement json =
+    let generic =
+      outcome (Jsonx.Dec.tuple3 Jsonx.Dec.string Jsonx.Dec.float Jsonx.Dec.float) json
+    and level = outcome Jsonx.Dec.string_float_float json in
+    Option.some_if
+      (not (String.equal generic level))
+      (sprintf "%s: tuple3=%s string_float_float=%s" json generic level)
+  in
+  let st = Random.State.make [| 20261218 |] in
+  let element () =
+    match Random.State.int st 9 with
+    | 0 -> {|"new"|}
+    | 1 -> "64000.5"
+    | 2 -> "10"
+    | 3 -> "-0.25"
+    | 4 -> "1e300"
+    | 5 -> "null"
+    | 6 -> {|"1"|}
+    | 7 -> "[1]"
+    | _ -> "18446744073709551615"
+  in
+  let random () =
+    match Random.State.int st 8 with
+    | 0 -> sprintf "[%s]" (element ())
+    | 1 -> sprintf "[%s,%s]" (element ()) (element ())
+    | 2 -> sprintf "[%s,%s,%s,%s]" (element ()) (element ()) (element ()) (element ())
+    | 3 -> {|{"a":1}|}
+    | _ -> sprintf "[%s,%s,%s]" (element ()) (element ()) (element ())
+  in
+  let edges =
+    [ {|["new",64000.5,10]|}; {|["delete",63999,0]|}; {|[]|}; "{}"; "null"; {|"x"|} ]
+  in
+  let corpus = edges @ List.init 5_000 ~f:(fun _ -> random ()) in
+  check
+    (list string)
+    "same as tuple3"
+    []
+    (List.filter_map corpus ~f:disagreement |> Fn.flip List.take 5)
+;;
+
+(* What it is for: a level costs its tuple, its string and its two boxed
+   floats, and not a cursor, a handle and an option per position. *)
+let string_float_float_allocation () =
+  let doc = Yyjson.of_string {|["new",64000.5,10]|} in
+  let level = Yyjson.value_of_doc doc in
+  let words f =
+    ignore (Sys.opaque_identity (f ()));
+    let before = Gc.minor_words () in
+    for _ = 1 to 1000 do
+      ignore (Sys.opaque_identity (f ()))
+    done;
+    (Gc.minor_words () - before) / 1000
+  in
+  let generic =
+    words (fun () ->
+      Jsonx.Dec.tuple3 Jsonx.Dec.string Jsonx.Dec.float Jsonx.Dec.float level)
+  and fast = words (fun () -> Jsonx.Dec.string_float_float level) in
+  (* The tuple (4), the string (2) and the two floats (4), and the option of
+     the string it was read through (2). *)
+  check int "a level" 12 fast;
+  check bool "far below the generic reader" true (fast * 2 < generic);
+  Yyjson.free_doc doc
+;;
+
 let () =
   run
     "jsondec"
@@ -922,6 +995,8 @@ let () =
         ; test_case "decimal member" `Quick decimal_member
         ; test_case "tuples" `Quick tuples
         ; test_case "decimal pairs" `Quick decimal_pairs
+        ; test_case "string float float" `Quick string_float_floats
+        ; test_case "string float float allocation" `Quick string_float_float_allocation
         ; test_case "depth update" `Quick depth_update
         ] )
     ]
