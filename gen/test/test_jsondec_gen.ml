@@ -144,6 +144,21 @@ let emits () =
   contains "root variant" root_union "type t = [ `A of a | `B of b ]";
   contains "root decoder" root_union {|let decode = Jsonx.Dec.union ~discriminator:"e"|};
   contains "a case raises through" root_union {|"A", (fun v -> `A (decode_a v))|};
+  (* A list may be the whole message too: a REST endpoint that answers with a
+     bare array. *)
+  let root_array =
+    generated
+      "array root"
+      {|{"title":"T","type":"array","items":{"$ref":"#/$defs/row"},
+         "$defs":{"row":{"type":"object","required":["id"],
+                         "properties":{"id":{"type":"string"}}}}}|}
+  in
+  contains "root array type" root_array "type t = row array";
+  contains "root array decoder" root_array "let decode = Jsonx.Dec.array decode_row";
+  contains
+    "root array result"
+    root_array
+    "let of_string payload = Jsonx.Dec.of_string decode payload";
   (* The root is the one place a refusal becomes a result. *)
   contains "root result" root_union "let of_yyjson value = Jsonx.Dec.run decode value";
   (* An object with nothing to read is still checked to be an object, without

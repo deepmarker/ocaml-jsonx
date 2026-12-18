@@ -346,7 +346,9 @@ let entry_points =
    let of_string payload = Jsonx.Dec.of_string decode payload\n"
 ;;
 
-let root_refused = "the root of a schema must be an object or a discriminated union"
+let root_refused =
+  "the root of a schema must be an object, an array or a discriminated union"
+;;
 
 let root_ml (root : Ir.shape) =
   let open Result.Let_syntax in
@@ -356,7 +358,7 @@ let root_ml (root : Ir.shape) =
     [ record_of ~type_name:"t" emitted
     ; decoder_of ~type_name:"t" ~decoder_name:"decode" emitted ^ entry_points
     ]
-  | Ir.Union _ ->
+  | Ir.Union _ | Ir.Array _ ->
     let%bind ty = type_of_shape_bare root in
     let%map decoder = decoder_of_shape root in
     [ sprintf "type t = %s [@@deriving sexp_of]\n" ty
@@ -375,7 +377,7 @@ let root_mli (root : Ir.shape) =
   | Ir.Object fields ->
     let%map emitted = List.map fields ~f:field_of |> Result.all in
     [ record_of ~type_name:"t" emitted; vals ]
-  | Ir.Union _ ->
+  | Ir.Union _ | Ir.Array _ ->
     let%map ty = type_of_shape_bare root in
     [ sprintf "type t = %s [@@deriving sexp_of]\n" ty; vals ]
   | _ -> err "%s" root_refused
