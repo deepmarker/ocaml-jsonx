@@ -474,7 +474,20 @@ let dbn_rejects () =
     "a snapshot path that is not an enum"
     ~pattern:{|"snapshot": { "path": ["type"]|}
     ~with_:{|"snapshot": { "path": ["ts"]|}
-    ~says:{|must be an enum|}
+    ~says:{|must be an enum|};
+  (* A venue whose pushes are always deltas says so, in the one spelling. *)
+  let snapshot_object = {|{ "path": ["type"], "equals": "snapshot", "default": true }|} in
+  if not (String.is_substring book ~substring:snapshot_object)
+  then failf "the book mapping has no %S to change" snapshot_object;
+  valid
+    book_ir
+    "a book that is never a snapshot"
+    (String.substr_replace_first book ~pattern:snapshot_object ~with_:{|"never"|});
+  refuse
+    "a snapshot rule that is some other string"
+    ~pattern:snapshot_object
+    ~with_:{|"sometimes"|}
+    ~says:{|the string form is|}
 ;;
 
 (* What a mapping of a venue that sends its numbers as strings adds: an exact

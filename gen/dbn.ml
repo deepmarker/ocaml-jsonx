@@ -96,13 +96,22 @@ type trade =
   }
 [@@deriving sexp_of]
 
+(** How a book message says it is a snapshot: a member of an enum, with what an
+    absent member reads as. *)
+type snapshot =
+  { path : path
+  ; equals : string
+  ; default : bool
+  }
+[@@deriving sexp_of]
+
 type book =
   { sides : (path * char) list
   ; price_index : int
   ; size_index : int
-  ; snapshot : path
-  ; snapshot_equals : string
-  ; snapshot_default : bool
+  ; snapshot : snapshot option
+    (** [None] for a venue whose messages are always deltas (Binance's diff
+        depth): there is then no clear row and no added rows *)
   ; ts_event : num list (** the first one present *)
   ; order_id : num
   ; order_id_delta : (num * int) option
@@ -729,26 +738,30 @@ let check_book ir v =
         Ok (p, c))
       |> Result.all
   in
-  let%bind snapshot, snapshot_equals, snapshot_default =
+  let%bind snapshot =
     let%bind snap_v = get "records" v "snapshot" in
-    let%bind () = only "snapshot" snap_v [ "path"; "equals"; "default" ] in
-    let%bind p = path_of "snapshot" snap_v "path" in
-    let%bind equals = string_of "snapshot" snap_v "equals" in
-    let%bind d = get "snapshot" snap_v "default" in
-    let%bind default = decode "snapshot.default" Jsonx.Dec.bool d in
-    let%bind required, _, l = leaf ir ir.root p in
-    let%bind () =
-      match enum_values l with
-      | Some vs when List.mem vs equals ~equal:String.equal -> Ok ()
-      | Some _ -> errf "snapshot: the schema does not allow %S" equals
-      | None -> errf "snapshot must be an enum in the schema"
-    in
-    let%bind () =
-      if required && default
-      then errf "snapshot: a default is for a member the schema leaves optional"
-      else Ok ()
-    in
-    Ok (p, equals, default)
+    match Yyjson.string_value snap_v with
+    | Some "never" -> Ok None
+    | Some s -> errf "snapshot: %S (the string form is \"never\")" s
+    | None ->
+      let%bind () = only "snapshot" snap_v [ "path"; "equals"; "default" ] in
+      let%bind p = path_of "snapshot" snap_v "path" in
+      let%bind equals = string_of "snapshot" snap_v "equals" in
+      let%bind d = get "snapshot" snap_v "default" in
+      let%bind default = decode "snapshot.default" Jsonx.Dec.bool d in
+      let%bind required, _, l = leaf ir ir.root p in
+      let%bind () =
+        match enum_values l with
+        | Some vs when List.mem vs equals ~equal:String.equal -> Ok ()
+        | Some _ -> errf "snapshot: the schema does not allow %S" equals
+        | None -> errf "snapshot must be an enum in the schema"
+      in
+      let%bind () =
+        if required && default
+        then errf "snapshot: a default is for a member the schema leaves optional"
+        else Ok ()
+      in
+      Ok (Some { path = p; equals; default })
   in
   let%bind ts_event =
     let%bind ts_v = get "records" v "ts_event" in
@@ -788,8 +801,6 @@ let check_book ir v =
        ; price_index
        ; size_index
        ; snapshot
-       ; snapshot_equals
-       ; snapshot_default
        ; ts_event
        ; order_id
        ; order_id_delta

@@ -339,17 +339,19 @@ let emit_ts_event b (nums : num list) =
 ;;
 
 let emit_book b (t : Dbn.t) (r : book) =
-  let snapshot_expr = expr root r.snapshot in
   let snapshot_code ind =
     bprintf b "%sint snapshot;\n" ind;
-    bprintf b "%s{\n%s    yyjson_val *s = %s;\n" ind ind snapshot_expr;
-    bprintf
-      b
-      "%s    snapshot = s ? dbn_str_is(s, %s) : %d;\n%s}\n"
-      ind
-      (c_string r.snapshot_equals)
-      (Bool.to_int r.snapshot_default)
-      ind
+    match r.snapshot with
+    | None -> bprintf b "%ssnapshot = 0;\n" ind
+    | Some s ->
+      bprintf b "%s{\n%s    yyjson_val *s = %s;\n" ind ind (expr root s.path);
+      bprintf
+        b
+        "%s    snapshot = s ? dbn_str_is(s, %s) : %d;\n%s}\n"
+        ind
+        (c_string s.equals)
+        (Bool.to_int s.default)
+        ind
   in
   bprintf b "long %s_need(const dbn_frame *f) {\n" t.name;
   snapshot_code "    ";
