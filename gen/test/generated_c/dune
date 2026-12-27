@@ -1,0 +1,29 @@
+; The tests of the C++ metadata reader (../generated/test_meta.ml), run on the C
+; reader that `gen-meta -c` emits from the same schema and projection.
+
+(copy_files ../schemas/meta-sample*.json)
+
+(copy_files ../generated/test_meta.ml)
+
+(rule
+ (targets meta_sample.ml meta_sample.c)
+ (deps
+  (:schema meta-sample.json)
+  (:meta meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (progn
+   (run %{gen} gen-meta %{schema} %{meta} -o meta_sample.ml)
+   (run %{gen} gen-meta %{schema} %{meta} -c -o meta_sample.c))))
+
+(test
+ (name test_meta)
+ (foreign_stubs
+  (language c)
+  (names meta_sample)
+  (flags :standard -O2))
+ (link_flags
+  (-cclib -lyyjson))
+ (preprocess
+  (pps ppx_jane))
+ (libraries core alcotest))

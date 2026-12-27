@@ -94,7 +94,9 @@ let gen_encoder =
 
 let gen_meta =
   Command.basic
-    ~summary:"generate a simdjson reader for a metadata projection of a schema"
+    ~summary:
+      "generate a reader for a metadata projection of a schema: C++ over simdjson, or C \
+       over yyjson"
     (let%map_open.Command filename = schema_arg
      and projection = anon ("PROJECTION.json" %: Command.Param.string)
      and output =
@@ -104,8 +106,10 @@ let gen_meta =
          ~if_nothing_chosen:(Default_to `Ml)
          [ flag "-intf" no_arg ~doc:" emit the OCaml interface"
            |> map ~f:(fun b -> Option.some_if b `Mli)
-         ; flag "-cpp" no_arg ~doc:" emit the C++ reader"
+         ; flag "-cpp" no_arg ~doc:" emit the C++ reader, over simdjson"
            |> map ~f:(fun b -> Option.some_if b `Cpp)
+         ; flag "-c" no_arg ~doc:" emit the C reader, over yyjson"
+           |> map ~f:(fun b -> Option.some_if b `C)
          ]
      in
      fun () ->
@@ -122,6 +126,7 @@ let gen_meta =
          | `Ml -> Emit_meta.ml ~ir ~meta
          | `Mli -> Emit_meta.mli ~ir ~meta
          | `Cpp -> Emit_meta.cpp ~ir ~meta
+         | `C -> Emit_meta.c ~ir ~meta
        in
        match output with
        | None -> print_string code

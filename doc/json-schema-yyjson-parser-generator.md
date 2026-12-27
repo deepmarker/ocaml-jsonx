@@ -293,6 +293,14 @@ captured OKX messages, weighted by live rates, the generated reader costs
 The consumer links `libsimdjson` (≥ 4) and compiles the C++ with
 `-std=c++17`.
 
+`gen-meta -c` emits the same reader in C over yyjson, for a consumer that does
+not want simdjson: same record, same `external`, same reasons to return `None`,
+to which it adds malformed JSON off the paths, since yyjson parses the whole
+message. On captured OKX and Bybit frames (2026-12-27) it costs the same as the
+C++ one on trades and tickers, and 40% to 90% more on order books, whose levels
+simdjson steps over; over everything captured, 1.5× on OKX and 1.1 to 1.2× on
+Bybit. No venue uses it yet.
+
 ## Decoder runtime
 
 Keep generated code small by putting document traversal, error construction,

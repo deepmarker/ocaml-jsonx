@@ -147,6 +147,20 @@
   (diff meta_sample.cpp.expected meta_sample.cpp.actual)))
 
 (rule
+ (target meta_sample.c.actual)
+ (deps
+  (:schema schemas/meta-sample.json)
+  (:meta schemas/meta-sample.meta.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-meta %{schema} %{meta} -c -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff meta_sample.c.expected meta_sample.c.actual)))
+
+(rule
  (target dbn_trade.c.actual)
  (deps
   (:schema schemas/dbn-trade.json)

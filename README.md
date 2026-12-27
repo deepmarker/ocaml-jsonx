@@ -23,7 +23,7 @@ jsondec_gen check  SCHEMA.json ...            # parse only, reporting failures
 jsondec_gen dump   SCHEMA.json                # the normalised IR, as a sexp
 jsondec_gen gen    SCHEMA.json -o OUT.ml      # OCaml decoder  (-intf for the interface)
 jsondec_gen gen-encoder SCHEMA.json -o OUT.ml # OCaml direct yyjson encoder
-jsondec_gen gen-meta SCHEMA.json PROJECTION.json -o OUT.cpp   # simdjson metadata reader
+jsondec_gen gen-meta SCHEMA.json PROJECTION.json -cpp -o OUT.cpp  # metadata reader over simdjson (-c: over yyjson)
 jsondec_gen gen-dbn SCHEMA.json MAPPING.json -o OUT.c         # C reader writing DBN records
 ```
 

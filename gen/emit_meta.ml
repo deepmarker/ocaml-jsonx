@@ -326,6 +326,246 @@ let cpp ~(ir : Ir.t) ~(meta : Meta.t) =
   String.concat ~sep:"\n" lines
 ;;
 
+(* {1 C, over yyjson}
+
+   The same reader without simdjson: yyjson parses the whole message, and the C
+   walks the projection's paths over its document. It returns [None] in the same
+   cases, and also when the malformed part is off those paths. On captured frames
+   it costs about the same as the C++ one on small messages, and up to twice as
+   much on order books, whose levels simdjson steps over. *)
+
+(* Store [n] (an int64_t) or the string value [v] into result field [i]. *)
+let c_store (f : Meta.field) i ~v =
+  let slot = sprintf "r->v_%d" i in
+  let has = sprintf "r->has_%d" i in
+  let set =
+    match f.read with
+    | String ->
+      sprintf
+        "{ %s = 1; %s = unsafe_yyjson_get_str(%s); r->n_%d = unsafe_yyjson_get_len(%s); }"
+        has
+        slot
+        v
+        i
+        v
+    | Digits | Int -> sprintf "{ %s = 1; %s = n; }" has slot
+  in
+  match f.reduce with
+  | None | Some First -> sprintf "if (!%s) %s" has set
+  | Some Last -> set
+  | Some Min -> sprintf "if (!%s || n < %s) %s" has slot set
+  | Some Max -> sprintf "if (!%s || n > %s) %s" has slot set
+;;
+
+(* Read the value [v] as field [i]. *)
+let c_leaf (f : Meta.field) i ~v =
+  match f.read with
+  | String -> [ sprintf "if (!yyjson_is_str(%s)) return 0;" v; c_store f i ~v ]
+  | Digits -> [ "int64_t n;"; sprintf "if (!digits(%s, &n)) return 0;" v; c_store f i ~v ]
+  | Int -> [ "int64_t n;"; sprintf "if (!integer(%s, &n)) return 0;" v; c_store f i ~v ]
+;;
+
+let indent = List.map ~f:(fun l -> "  " ^ l)
+
+(* One function per object node, defined before its caller. *)
+let c_nodes (meta : Meta.t) =
+  let counter = ref 0 in
+  let out = ref [] in
+  let rec node (n : Meta.node) =
+    let id = !counter in
+    incr counter;
+    let call sub ~v = sprintf "if (!node_%d(%s, r)) return 0;" (node sub) v in
+    let elements (e : Meta.elements) =
+      let one =
+        match e with
+        | Element_leaf i -> c_leaf (List.nth_exn meta.fields i) i ~v:"e"
+        | Element_object sub -> [ call sub ~v:"e" ]
+      in
+      (* Not [v]: the loop over the members finds the next one from it. *)
+      [ "size_t i, max;"; "yyjson_val *e;"; "yyjson_arr_foreach(v, i, max, e) {" ]
+      @ indent one
+      @ [ "}" ]
+    in
+    let member k (key, (m : Meta.member)) =
+      let body =
+        match m.target with
+        | Leaf i -> c_leaf (List.nth_exn meta.fields i) i ~v:"v"
+        | Object sub -> [ call sub ~v:"v" ]
+        | Elements e -> "if (!yyjson_is_arr(v)) return 0;" :: elements e
+        | Object_or_elements { obj; elts } ->
+          (* The value's JSON type picks the branch; a kind with nothing
+             projected from it is stepped over, any other type declines. *)
+          [ "if (yyjson_is_obj(v)) {" ]
+          @ indent (Option.value_map obj ~default:[] ~f:(fun sub -> [ call sub ~v:"v" ]))
+          @ [ "} else if (yyjson_is_arr(v)) {" ]
+          @ indent (Option.value_map elts ~default:[] ~f:elements)
+          @ [ "} else {"; "  return 0;"; "}" ]
+      in
+      [ sprintf "if (is_key(k, %s, %d)) {" (cpp_string key) (String.length key)
+      ; sprintf "  if (seen_%d) continue;" k
+      ; sprintf "  seen_%d = 1;" k
+      ]
+      @ indent body
+      @ [ "  continue;"; "}" ]
+    in
+    let seen = List.mapi n.members ~f:(fun k _ -> sprintf "int seen_%d = 0;" k) in
+    let rejects =
+      List.map n.reject ~f:(fun key ->
+        sprintf "if (is_key(k, %s, %d)) return 0;" (cpp_string key) (String.length key))
+    in
+    let required =
+      List.filter_mapi n.members ~f:(fun k (_, (m : Meta.member)) ->
+        Option.some_if m.required (sprintf "if (!seen_%d) return 0;" k))
+    in
+    let body =
+      [ sprintf "static int node_%d(yyjson_val *o, result *r)" id; "{" ]
+      @ indent
+          (seen
+           @ [ "size_t j, len;"
+             ; "yyjson_val *k, *v;"
+             ; "if (!yyjson_is_obj(o)) return 0;"
+             ; "yyjson_obj_foreach(o, j, len, k, v) {"
+             ]
+           @ indent (rejects @ List.concat (List.mapi n.members ~f:member))
+           @ [ "}" ]
+           @ required
+           @ [ "return 1;" ])
+      @ [ "}"; "" ]
+    in
+    out := body :: !out;
+    id
+  in
+  let root = node meta.root in
+  root, List.concat (List.rev !out)
+;;
+
+let c_result (meta : Meta.t) =
+  [ "typedef struct {" ]
+  @ List.concat_mapi meta.fields ~f:(fun i f ->
+    match f.read with
+    | String ->
+      [ sprintf "  int has_%d;" i
+      ; sprintf "  const char *v_%d;" i
+      ; sprintf "  size_t n_%d;" i
+      ]
+    | Digits | Int -> [ sprintf "  int has_%d;" i; sprintf "  int64_t v_%d;" i ])
+  @ [ "} result;"; "" ]
+;;
+
+(* Only what a field reads: an unused static function is a compiler warning. *)
+let c_helpers (meta : Meta.t) =
+  let reads read = List.exists meta.fields ~f:(fun f -> Meta.equal_read f.read read) in
+  let digits =
+    [ "/* Plain decimal digits only, at most 18 of them: always an OCaml int. */"
+    ; "static int digits(yyjson_val *v, int64_t *out)"
+    ; "{"
+    ; "  if (!yyjson_is_str(v)) return 0;"
+    ; "  const char *s = unsafe_yyjson_get_str(v);"
+    ; "  size_t n = unsafe_yyjson_get_len(v);"
+    ; "  if (n == 0 || n > 18) return 0;"
+    ; "  int64_t acc = 0;"
+    ; "  for (size_t i = 0; i < n; i++) {"
+    ; "    if (s[i] < '0' || s[i] > '9') return 0;"
+    ; "    acc = acc * 10 + (s[i] - '0');"
+    ; "  }"
+    ; "  *out = acc;"
+    ; "  return 1;"
+    ; "}"
+    ; ""
+    ]
+  in
+  let integer =
+    [ "/* An integer the venue wrote as one, within an OCaml int. */"
+    ; "static int integer(yyjson_val *v, int64_t *out)"
+    ; "{"
+    ; "  if (!yyjson_is_int(v)) return 0;"
+    ; "  if (yyjson_is_uint(v) && unsafe_yyjson_get_uint(v) > (uint64_t)Max_long) return \
+       0;"
+    ; "  int64_t n = unsafe_yyjson_get_sint(v);"
+    ; "  if (n < Min_long) return 0;"
+    ; "  *out = n;"
+    ; "  return 1;"
+    ; "}"
+    ; ""
+    ]
+  in
+  (if reads Digits then digits else []) @ if reads Int then integer else []
+;;
+
+let c_record (meta : Meta.t) =
+  List.concat_mapi meta.fields ~f:(fun i f ->
+    let value =
+      match f.read with
+      | String -> sprintf "caml_alloc_initialized_string(r.n_%d, r.v_%d)" i i
+      | Digits | Int -> sprintf "Val_long(r.v_%d)" i
+    in
+    match f.optional with
+    | false -> [ sprintf "fld = %s;" value; sprintf "Store_field(res, %d, fld);" i ]
+    | true ->
+      [ sprintf "if (r.has_%d) {" i
+      ; sprintf "  fld = %s;" value
+      ; "  fld = caml_alloc_some(fld);"
+      ; sprintf "  Store_field(res, %d, fld);" i
+      ; "}"
+      ])
+;;
+
+let c ~(ir : Ir.t) ~(meta : Meta.t) =
+  let root, nodes = c_nodes meta in
+  let lines =
+    [ sprintf "/* %s */" (generated_header ~ir ~meta)
+    ; ""
+    ; "#include <stdint.h>"
+    ; "#include <stdlib.h>"
+    ; "#include <string.h>"
+    ; ""
+    ; "#include <yyjson.h>"
+    ; ""
+    ; "#include <caml/alloc.h>"
+    ; "#include <caml/memory.h>"
+    ; "#include <caml/mlvalues.h>"
+    ; ""
+    ]
+    @ c_result meta
+    @ [ "static inline int is_key(yyjson_val *k, const char *s, size_t n)"
+      ; "{"
+      ; "  return unsafe_yyjson_get_len(k) == n && memcmp(unsafe_yyjson_get_str(k), s, \
+         n) == 0;"
+      ; "}"
+      ; ""
+      ]
+    @ c_helpers meta
+    @ nodes
+    @ [ "/* The document of each read is built in the same memory, so that a read"
+      ; "   allocates nothing. A message that does not fit is declined; only the pages"
+      ; "   that messages have needed are ever touched. */"
+      ; "#define POOL_BYTES (8 << 20)"
+      ; "static _Thread_local char *pool;"
+      ; ""
+      ; sprintf "value %s(value s)" (c_symbol meta)
+      ; "{"
+      ; "  CAMLparam1(s);"
+      ; "  CAMLlocal2(res, fld);"
+      ; "  result r;"
+      ; "  yyjson_alc alc;"
+      ; "  if (!pool && !(pool = malloc(POOL_BYTES))) CAMLreturn(Val_none);"
+      ; "  yyjson_alc_pool_init(&alc, pool, POOL_BYTES);"
+      ; "  yyjson_doc *doc ="
+      ; "    yyjson_read_opts((char *)String_val(s), caml_string_length(s), 0, &alc, \
+         NULL);"
+      ; "  if (!doc) CAMLreturn(Val_none);"
+      ; "  memset(&r, 0, sizeof r);"
+      ; sprintf "  if (!node_%d(yyjson_doc_get_root(doc), &r)) CAMLreturn(Val_none);" root
+      ; "  /* Filled with None. The strings of [r] are in the pool, which the GC does not"
+      ; "     move. */"
+      ; sprintf "  res = caml_alloc(%d, 0);" (List.length meta.fields)
+      ]
+    @ indent (c_record meta)
+    @ [ "  CAMLreturn(caml_alloc_some(res));"; "}"; "" ]
+  in
+  String.concat ~sep:"\n" lines
+;;
+
 (* {1 OCaml} *)
 
 let field_type (f : Meta.field) =
