@@ -14,8 +14,14 @@ type t =
   ; min_at : int option (** [either.*.at], the least over the elements *)
   }
 
+type bigstring =
+  (char, Stdlib.Bigarray.int8_unsigned_elt, Stdlib.Bigarray.c_layout) Stdlib.Bigarray.Array1.t
+
 (** The projected values of a message, or [None] when this reader cannot
     vouch for them -- malformed JSON, a rejected member present, a
     required one absent, a projected value of the wrong type -- and the
     message has to go to a full decoder. *)
 external read : string -> t option = "jsondec_meta_meta_sample_read"
+
+(** As {!read}, over a slice of a bigstring. *)
+val read_bigstring : ?pos:int -> ?len:int -> bigstring -> t option
