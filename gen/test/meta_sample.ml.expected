@@ -14,4 +14,14 @@ type t =
   ; min_at : int option
   }
 
+type bigstring =
+  (char, Stdlib.Bigarray.int8_unsigned_elt, Stdlib.Bigarray.c_layout) Stdlib.Bigarray.Array1.t
+
 external read : string -> t option = "jsondec_meta_meta_sample_read"
+external read_bigstring_raw : bigstring -> int -> int -> t option = "jsondec_meta_meta_sample_read_bigstring"
+
+let read_bigstring ?(pos = 0) ?len buf =
+  let buflen = Stdlib.Bigarray.Array1.dim buf in
+  let len = match len with Some l -> l | None -> buflen - pos in
+  if pos < 0 || len < 0 || len > buflen - pos then invalid_arg "read_bigstring";
+  read_bigstring_raw buf pos len

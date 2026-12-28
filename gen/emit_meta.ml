@@ -26,6 +26,7 @@ let generated_header ~(ir : Ir.t) ~(meta : Meta.t) =
 ;;
 
 let c_symbol (meta : Meta.t) = sprintf "jsondec_meta_%s_read" meta.name
+let c_bs_symbol (meta : Meta.t) = sprintf "jsondec_meta_%s_read_bigstring" meta.name
 
 (* {1 C++} *)
 
@@ -277,6 +278,7 @@ let cpp ~(ir : Ir.t) ~(meta : Meta.t) =
     ; ""
     ; "extern \"C\" {"
     ; "#include <caml/alloc.h>"
+    ; "#include <caml/bigarray.h>"
     ; "#include <caml/memory.h>"
     ; "#include <caml/mlvalues.h>"
     ; "}"
@@ -309,19 +311,38 @@ let cpp ~(ir : Ir.t) ~(meta : Meta.t) =
       ; "  return doc.at_end();"
       ; "}"
       ; ""
+      ; "static value build_result(const result &r)"
+      ; "{"
+      ; "  CAMLparam0();"
+      ; "  CAMLlocal2(res, fld);"
+      ; sprintf "  res = caml_alloc_tuple(%d);" (List.length meta.fields)
+      ]
+    @ build_record meta
+    @ [ "  CAMLreturn(caml_alloc_some(res));"
+      ; "}"
+      ; ""
       ; "} // namespace"
       ; ""
       ; sprintf "extern \"C\" value %s(value s)" (c_symbol meta)
       ; "{"
       ; "  CAMLparam1(s);"
-      ; "  CAMLlocal2(res, fld);"
       ; "  result r;"
       ; "  if (!read(String_val(s), caml_string_length(s), r))"
       ; "    CAMLreturn(Val_none);"
-      ; sprintf "  res = caml_alloc_tuple(%d);" (List.length meta.fields)
+      ; "  CAMLreturn(build_result(r));"
+      ; "}"
+      ; ""
+      ; sprintf "extern \"C\" value %s(value ba, value pos, value len)" (c_bs_symbol meta)
+      ; "{"
+      ; "  CAMLparam1(ba);"
+      ; "  result r;"
+      ; "  const char *p = (const char *)Caml_ba_data_val(ba) + Long_val(pos);"
+      ; "  if (!read(p, (size_t)Long_val(len), r))"
+      ; "    CAMLreturn(Val_none);"
+      ; "  CAMLreturn(build_result(r));"
+      ; "}"
+      ; ""
       ]
-    @ build_record meta
-    @ [ "  CAMLreturn(caml_alloc_some(res));"; "}"; "" ]
   in
   String.concat ~sep:"\n" lines
 ;;
@@ -522,6 +543,7 @@ let c ~(ir : Ir.t) ~(meta : Meta.t) =
     ; "#include <yyjson.h>"
     ; ""
     ; "#include <caml/alloc.h>"
+    ; "#include <caml/bigarray.h>"
     ; "#include <caml/memory.h>"
     ; "#include <caml/mlvalues.h>"
     ; ""
@@ -542,17 +564,15 @@ let c ~(ir : Ir.t) ~(meta : Meta.t) =
       ; "#define POOL_BYTES (8 << 20)"
       ; "static _Thread_local char *pool;"
       ; ""
-      ; sprintf "value %s(value s)" (c_symbol meta)
+      ; "static value read_ptr(const char *p, size_t n)"
       ; "{"
-      ; "  CAMLparam1(s);"
+      ; "  CAMLparam0();"
       ; "  CAMLlocal2(res, fld);"
       ; "  result r;"
       ; "  yyjson_alc alc;"
       ; "  if (!pool && !(pool = malloc(POOL_BYTES))) CAMLreturn(Val_none);"
       ; "  yyjson_alc_pool_init(&alc, pool, POOL_BYTES);"
-      ; "  yyjson_doc *doc ="
-      ; "    yyjson_read_opts((char *)String_val(s), caml_string_length(s), 0, &alc, \
-         NULL);"
+      ; "  yyjson_doc *doc = yyjson_read_opts((char *)p, n, 0, &alc, NULL);"
       ; "  if (!doc) CAMLreturn(Val_none);"
       ; "  memset(&r, 0, sizeof r);"
       ; sprintf "  if (!node_%d(yyjson_doc_get_root(doc), &r)) CAMLreturn(Val_none);" root
@@ -561,7 +581,23 @@ let c ~(ir : Ir.t) ~(meta : Meta.t) =
       ; sprintf "  res = caml_alloc(%d, 0);" (List.length meta.fields)
       ]
     @ indent (c_record meta)
-    @ [ "  CAMLreturn(caml_alloc_some(res));"; "}"; "" ]
+    @ [ "  CAMLreturn(caml_alloc_some(res));"
+      ; "}"
+      ; ""
+      ; sprintf "value %s(value s)" (c_symbol meta)
+      ; "{"
+      ; "  CAMLparam1(s);"
+      ; "  CAMLreturn(read_ptr(String_val(s), caml_string_length(s)));"
+      ; "}"
+      ; ""
+      ; sprintf "value %s(value ba, value pos, value len)" (c_bs_symbol meta)
+      ; "{"
+      ; "  CAMLparam1(ba);"
+      ; "  const char *p = (const char *)Caml_ba_data_val(ba) + Long_val(pos);"
+      ; "  CAMLreturn(read_ptr(p, (size_t)Long_val(len)));"
+      ; "}"
+      ; ""
+      ]
   in
   String.concat ~sep:"\n" lines
 ;;
@@ -620,12 +656,33 @@ let type_decl (meta : Meta.t) ~docs =
 
 let external_decl meta = sprintf "external read : string -> t option = %S" (c_symbol meta)
 
+let bigstring_type =
+  "type bigstring =\n\
+  \  (char, Stdlib.Bigarray.int8_unsigned_elt, Stdlib.Bigarray.c_layout) \
+   Stdlib.Bigarray.Array1.t"
+;;
+
 let ml ~ir ~meta =
   String.concat
     ~sep:"\n"
     ([ sprintf "(* %s *)" (generated_header ~ir ~meta); "" ]
      @ type_decl meta ~docs:false
-     @ [ ""; external_decl meta; "" ])
+     @ [ ""
+       ; bigstring_type
+       ; ""
+       ; external_decl meta
+       ; sprintf
+           "external read_bigstring_raw : bigstring -> int -> int -> t option = %S"
+           (c_bs_symbol meta)
+       ; ""
+       ; "let read_bigstring ?(pos = 0) ?len buf ="
+       ; "  let buflen = Stdlib.Bigarray.Array1.dim buf in"
+       ; "  let len = match len with Some l -> l | None -> buflen - pos in"
+       ; "  if pos < 0 || len < 0 || len > buflen - pos then invalid_arg \
+          \"read_bigstring\";"
+       ; "  read_bigstring_raw buf pos len"
+       ; ""
+       ])
 ;;
 
 let mli ~ir ~meta =
@@ -634,11 +691,16 @@ let mli ~ir ~meta =
     ([ sprintf "(* %s *)" (generated_header ~ir ~meta); "" ]
      @ type_decl meta ~docs:true
      @ [ ""
+       ; bigstring_type
+       ; ""
        ; "(** The projected values of a message, or [None] when this reader cannot"
        ; "    vouch for them -- malformed JSON, a rejected member present, a"
        ; "    required one absent, a projected value of the wrong type -- and the"
        ; "    message has to go to a full decoder. *)"
        ; external_decl meta
+       ; ""
+       ; "(** As {!read}, over a slice of a bigstring. *)"
+       ; "val read_bigstring : ?pos:int -> ?len:int -> bigstring -> t option"
        ; ""
        ])
 ;;

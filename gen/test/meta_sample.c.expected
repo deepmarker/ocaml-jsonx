@@ -7,6 +7,7 @@
 #include <yyjson.h>
 
 #include <caml/alloc.h>
+#include <caml/bigarray.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
 
@@ -283,16 +284,15 @@ static int node_0(yyjson_val *o, result *r)
 #define POOL_BYTES (8 << 20)
 static _Thread_local char *pool;
 
-value jsondec_meta_meta_sample_read(value s)
+static value read_ptr(const char *p, size_t n)
 {
-  CAMLparam1(s);
+  CAMLparam0();
   CAMLlocal2(res, fld);
   result r;
   yyjson_alc alc;
   if (!pool && !(pool = malloc(POOL_BYTES))) CAMLreturn(Val_none);
   yyjson_alc_pool_init(&alc, pool, POOL_BYTES);
-  yyjson_doc *doc =
-    yyjson_read_opts((char *)String_val(s), caml_string_length(s), 0, &alc, NULL);
+  yyjson_doc *doc = yyjson_read_opts((char *)p, n, 0, &alc, NULL);
   if (!doc) CAMLreturn(Val_none);
   memset(&r, 0, sizeof r);
   if (!node_0(yyjson_doc_get_root(doc), &r)) CAMLreturn(Val_none);
@@ -352,4 +352,17 @@ value jsondec_meta_meta_sample_read(value s)
     Store_field(res, 10, fld);
   }
   CAMLreturn(caml_alloc_some(res));
+}
+
+value jsondec_meta_meta_sample_read(value s)
+{
+  CAMLparam1(s);
+  CAMLreturn(read_ptr(String_val(s), caml_string_length(s)));
+}
+
+value jsondec_meta_meta_sample_read_bigstring(value ba, value pos, value len)
+{
+  CAMLparam1(ba);
+  const char *p = (const char *)Caml_ba_data_val(ba) + Long_val(pos);
+  CAMLreturn(read_ptr(p, (size_t)Long_val(len)));
 }

@@ -117,6 +117,56 @@ let reuse () =
   done
 ;;
 
+let bigstring_of_string s =
+  let open Stdlib.Bigarray in
+  let b = Array1.create char c_layout (String.length s) in
+  String.iteri s ~f:(fun i c -> Array1.set b i c);
+  b
+;;
+
+(* The slice is what is read: whatever surrounds it is not JSON. *)
+let bigstring_slice () =
+  let whole = bigstring_of_string full in
+  let expected = M.read full in
+  check bool "whole buffer" true (Poly.equal expected (M.read_bigstring whole));
+  let len = String.length full in
+  let framed = bigstring_of_string ("}}}" ^ full ^ "{{{") in
+  check
+    bool
+    "inner slice"
+    true
+    (Poly.equal expected (M.read_bigstring framed ~pos:3 ~len));
+  check
+    bool
+    "pos alone runs to the end"
+    true
+    (Poly.equal expected (M.read_bigstring (bigstring_of_string ("}}}" ^ full)) ~pos:3));
+  check
+    bool
+    "empty slice at the end"
+    true
+    (Option.is_none (M.read_bigstring whole ~pos:len))
+;;
+
+(* A slice outside the buffer raises, including where [pos + len] overflows. *)
+let bigstring_bounds () =
+  let buf = bigstring_of_string full in
+  let dim = String.length full in
+  let rejects what ?pos ?len () =
+    check_raises what (Invalid_argument "read_bigstring") (fun () ->
+      ignore (M.read_bigstring ?pos ?len buf : M.t option))
+  in
+  rejects "negative pos" ~pos:(-1) ();
+  rejects "least pos" ~pos:Int.min_value ();
+  rejects "negative len" ~len:(-1) ();
+  rejects "pos past the end" ~pos:(dim + 1) ();
+  rejects "pos past the end, empty" ~pos:(dim + 1) ~len:0 ();
+  rejects "len past the end" ~len:(dim + 1) ();
+  rejects "slice past the end" ~pos:1 ~len:dim ();
+  rejects "pos + len overflows, large pos" ~pos:Int.max_value ~len:32 ();
+  rejects "pos + len overflows, large len" ~pos:1 ~len:Int.max_value ()
+;;
+
 let () =
   run
     "meta"
@@ -129,5 +179,9 @@ let () =
         ; test_case "buffer reuse" `Quick reuse
         ] )
     ; "fallback", [ test_case "cases" `Quick fallbacks ]
+    ; ( "bigstring"
+      , [ test_case "slice" `Quick bigstring_slice
+        ; test_case "bounds" `Quick bigstring_bounds
+        ] )
     ]
 ;;
