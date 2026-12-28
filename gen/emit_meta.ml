@@ -678,7 +678,7 @@ let ml ~ir ~meta =
        ; "let read_bigstring ?(pos = 0) ?len buf ="
        ; "  let buflen = Stdlib.Bigarray.Array1.dim buf in"
        ; "  let len = match len with Some l -> l | None -> buflen - pos in"
-       ; "  if pos < 0 || len < 0 || pos + len > buflen then invalid_arg \
+       ; "  if pos < 0 || len < 0 || len > buflen - pos then invalid_arg \
           \"read_bigstring\";"
        ; "  read_bigstring_raw buf pos len"
        ; ""
