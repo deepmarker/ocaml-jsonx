@@ -27,8 +27,8 @@ typedef struct {
 } dbn_frame;
 
 /* 1 if [frame] is a JSON document, 0 if it is not. The document is built in a
-   pool that is reused by the next read, so a read allocates nothing. *Not*
-   thread safe: one pool per process. */
+   thread-local pool that is reused by the next read on the same thread, so a
+   read allocates nothing. */
 int dbn_frame_read(dbn_frame *f, const char *frame, size_t len);
 
 /* What the lane knows once it has the symbol. */
@@ -112,7 +112,13 @@ static inline yyjson_val *dbn_idx(yyjson_val *v, size_t i) {
 /* An integer the venue sent as one, exactly, within what a double holds. */
 static inline int dbn_int(yyjson_val *v, int64_t *out) {
     if (!v || !yyjson_is_int(v)) return 0;
-    int64_t x = yyjson_get_sint(v);
+    if (yyjson_is_uint(v)) {
+        uint64_t u = unsafe_yyjson_get_uint(v);
+        if (u > (uint64_t)DBN_INT53) return 0;
+        *out = (int64_t)u;
+        return 1;
+    }
+    int64_t x = unsafe_yyjson_get_sint(v);
     if (x < -DBN_INT53 || x > DBN_INT53) return 0;
     *out = x;
     return 1;
@@ -306,14 +312,16 @@ static inline void dbn_rows_finish(uint8_t *first, uint8_t *last, int64_t ts_evt
                                    uint64_t order_id, uint32_t sequence,
                                    int32_t ts_in_delta, int snapshot) {
     for (uint8_t *p = first; p < last; p += sizeof(dbn_mbo)) {
-        dbn_mbo *r = (dbn_mbo *)p;
-        r->hd.ts_event = (uint64_t)ts_evt;
-        r->order_id = order_id;
-        r->sequence = sequence;
-        r->ts_in_delta = ts_in_delta;
-        if (snapshot) r->flags |= DBN_F_SNAPSHOT;
+        dbn_mbo r;
+        memcpy(&r, p, sizeof r);
+        r.hd.ts_event = (uint64_t)ts_evt;
+        r.order_id = order_id;
+        r.sequence = sequence;
+        r.ts_in_delta = ts_in_delta;
+        if (snapshot) r.flags |= DBN_F_SNAPSHOT;
+        if (p + sizeof(dbn_mbo) == last) r.flags |= DBN_F_LAST;
+        memcpy(p, &r, sizeof r);
     }
-    ((dbn_mbo *)(last - sizeof(dbn_mbo)))->flags |= DBN_F_LAST;
 }
 
 #ifdef __cplusplus
