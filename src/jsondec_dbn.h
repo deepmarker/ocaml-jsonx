@@ -19,16 +19,15 @@
 extern "C" {
 #endif
 
-/* One frame, parsed. Valid until the next [dbn_frame_read]: every reader's
-   strings point into it. */
+/* The frame and all strings borrowed from it are valid until the next
+   dbn_frame_read on the same thread or until that thread exits. */
 typedef struct {
     yyjson_doc *doc;
     yyjson_val *root;
 } dbn_frame;
 
-/* 1 if [frame] is a JSON document, 0 if it is not. The document is built in a
-   thread-local pool that is reused by the next read on the same thread, so a
-   read allocates nothing. */
+/* 1 on success, 0 on parse or allocation failure. The first read on each
+   thread allocates its pool. Subsequent reads reuse it. */
 int dbn_frame_read(dbn_frame *f, const char *frame, size_t len);
 
 /* What the lane knows once it has the symbol. */
