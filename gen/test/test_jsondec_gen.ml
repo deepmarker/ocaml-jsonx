@@ -268,6 +268,47 @@ let meta_rejects () =
   refused "value and container" (kind ^ {|,{"name":"k2","path":["head","kind","x"]}|});
   refused "projected and rejected" ~reject:{|["head"]|} kind;
   refused "no fields" "";
+  (* Unknown keys in a projection file must fail loudly so typos like
+     "reject_if_presnt" or "reads" are not silently ignored. *)
+  (match
+     Jsondec_gen.Meta.of_string
+       ir
+       (sprintf {|{"name":"p","reject_if_presnt":["error"],"fields":[%s]}|} kind)
+   with
+   | Ok _ -> fail "unknown top-level key should have been refused"
+   | Error _ -> ());
+  refused "unknown field key" {|{"name":"x","path":["head","kind"],"reads":"int"}|};
+  (match
+     Jsondec_gen.Meta.of_string
+       ir
+       (sprintf {|{"name":"p","description":"doc","fields":[%s]}|} kind)
+   with
+   | Ok _ -> ()
+   | Error e ->
+     failf "description key should be allowed: %s" (Jsondec_gen.Meta.to_string_hum e));
+  (* Nested arrays must be rejected cleanly rather than reaching an internal
+     error in tree construction. *)
+  let nested_ir =
+    match
+      Jsondec_gen.Schema.of_string
+        {|{"title":"T","type":"object","properties":{"m":{"type":"array","items":{"type":"array","items":{"type":"integer"}}}}} |}
+    with
+    | Ok ir -> ir
+    | Error e -> failf "nested schema: %s" (Jsondec_gen.Schema.to_string_hum e)
+  in
+  (match
+     Jsondec_gen.Meta.of_string
+       nested_ir
+       (projection {|{"name":"x","path":["m","*","*"],"read":"int","reduce":"min"}|})
+   with
+   | Ok _ -> fail "nested arrays should have been refused"
+   | Error e ->
+     let msg = Jsondec_gen.Meta.to_string_hum e in
+     check
+       bool
+       "nested arrays error is not internal"
+       true
+       (String.is_substring msg ~substring:"crosses two arrays"));
   (* through an object-or-array, a member names the object branch and "*"
      the array's elements *)
   refused "object branch has no such member" {|{"name":"x","path":["either","nope"]}|};
@@ -608,7 +649,29 @@ let dbn_okx_rejects () =
     "an envelope transit without a unit"
     ~pattern:{|"transit_from": "ts_event"|}
     ~with_:{|"transit_from": { "path": ["data", 0, "ts"] }|}
-    ~says:{|unit|}
+    ~says:{|unit|};
+  (* First/Last array reductions in gen-dbn must type-check the array before
+     indexing it, and avoid underflowing on empty arrays. *)
+  let first_last =
+    String.substr_replace_first
+      trades
+      ~pattern:{|"reduce": "min"|}
+      ~with_:{|"reduce": "last"|}
+  in
+  match Jsondec_gen.Dbn.of_string trades_ir first_last with
+  | Error e -> failf "last reduce: %s" (Jsondec_gen.Dbn.to_string_hum e)
+  | Ok dbn ->
+    let src = Jsondec_gen.Emit_dbn.source dbn ~schema_id:trades_ir.id in
+    check
+      bool
+      "checks yyjson_is_arr"
+      true
+      (String.is_substring src ~substring:"if (a && !yyjson_is_arr(a)) return 0;");
+    check
+      bool
+      "uses yyjson_arr_get_last"
+      true
+      (String.is_substring src ~substring:"yyjson_arr_get_last(a)")
 ;;
 
 let () =

@@ -277,18 +277,25 @@ thread_local std::string buffer;
 
 // simdjson reads up to SIMDJSON_PADDING bytes past the input, which an
 // OCaml string does not promise to own, so the input is copied.
-bool read(const char *p, size_t n, result &r)
+bool read(const char *p, size_t n, result &r) noexcept
 {
-  if (buffer.size() < n + SIMDJSON_PADDING)
-    buffer.resize(n + SIMDJSON_PADDING);
-  std::memcpy(buffer.data(), p, n);
-  ondemand::document doc;
-  if (parser.iterate(buffer.data(), n, buffer.size()).get(doc))
+  try {
+    if (n > SIZE_MAX - SIMDJSON_PADDING)
+      return false;
+    if (buffer.size() < n + SIMDJSON_PADDING)
+      buffer.resize(n + SIMDJSON_PADDING);
+    if (n > 0)
+      std::memcpy(buffer.data(), p, n);
+    ondemand::document doc;
+    if (parser.iterate(buffer.data(), n, buffer.size()).get(doc))
+      return false;
+    ondemand::object o;
+    if (doc.get_object().get(o) || !node_0(o, r))
+      return false;
+    return doc.at_end();
+  } catch (...) {
     return false;
-  ondemand::object o;
-  if (doc.get_object().get(o) || !node_0(o, r))
-    return false;
-  return doc.at_end();
+  }
 }
 
 static value build_result(const result &r)

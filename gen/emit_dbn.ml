@@ -228,13 +228,18 @@ let emit_meta_field b (f : meta_field) =
   | prefix, Some rest ->
     let arr = expr root prefix in
     (match f.reduce with
-     | Some First -> emit_read b f ~indent:4 (expr (sprintf "dbn_idx(%s, 0)" arr) rest)
-     | Some Last ->
-       emit_read
-         b
-         f
-         ~indent:4
-         (expr (sprintf "dbn_idx(%s, yyjson_arr_size(%s) - 1)" arr arr) rest)
+     | Some ((First | Last) as r) ->
+       let elem =
+         match r with
+         | First -> "yyjson_arr_get_first(a)"
+         | Last -> "yyjson_arr_get_last(a)"
+         | Min | Max -> assert false
+       in
+       bprintf b "    {\n";
+       bprintf b "        yyjson_val *a = %s;\n" arr;
+       bprintf b "        if (a && !yyjson_is_arr(a)) return 0;\n";
+       emit_read b f ~indent:8 (expr elem rest);
+       bprintf b "    }\n"
      | Some ((Min | Max) as r) ->
        let cmp = if equal_reduce r Min then "<" else ">" in
        bprintf b "    {\n";
@@ -440,7 +445,7 @@ let emit_quote_side b (q : quote_side) ~var =
     bprintf b "            {\n                int64_t c;\n";
     bprintf
       b
-      "                if (!%s(dbn_idx(l, %d), &c)) return -1;\n"
+      "                if (!%s(dbn_idx(l, %d), &c) || c < 0 || c > UINT32_MAX) return -1;\n"
       (if q.count_digits then "dbn_digits" else "dbn_int")
       i;
     bprintf b "                %s_ct = (uint32_t)c;\n            }\n" var);

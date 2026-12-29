@@ -78,7 +78,7 @@ long dbn_okx_bbo_emit(const dbn_frame *f, const dbn_ids *ids, uint8_t *out) {
             if (!dbn_size(dbn_idx(l, 1), ids->qty_scale, &bid_sz)) return -1;
             {
                 int64_t c;
-                if (!dbn_digits(dbn_idx(l, 3), &c)) return -1;
+                if (!dbn_digits(dbn_idx(l, 3), &c) || c < 0 || c > UINT32_MAX) return -1;
                 bid_ct = (uint32_t)c;
             }
         }
@@ -92,7 +92,7 @@ long dbn_okx_bbo_emit(const dbn_frame *f, const dbn_ids *ids, uint8_t *out) {
             if (!dbn_size(dbn_idx(l, 1), ids->qty_scale, &ask_sz)) return -1;
             {
                 int64_t c;
-                if (!dbn_digits(dbn_idx(l, 3), &c)) return -1;
+                if (!dbn_digits(dbn_idx(l, 3), &c) || c < 0 || c > UINT32_MAX) return -1;
                 ask_ct = (uint32_t)c;
             }
         }

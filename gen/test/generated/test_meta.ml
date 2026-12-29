@@ -66,6 +66,9 @@ let fallbacks () =
     "too many digits"
     {|{"head":{"kind":"k"},"levels":[{"ts":"1234567890123456789"}]}|};
   falls_back "int beyond OCaml's" {|{"head":{"kind":"k","n":9223372036854775807}}|};
+  falls_back
+    "uint64 max beyond OCaml's"
+    {|{"head":{"kind":"k","n":18446744073709551615}}|};
   falls_back "float for an int" {|{"head":{"kind":"k","n":1.5}}|};
   falls_back "malformed" {|{"head":{"kind":"k"}|};
   falls_back "trailing value" {|{"head":{"kind":"k"}} 1|};
