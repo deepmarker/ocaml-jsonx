@@ -3,7 +3,7 @@
 ;   Jsonx.Dec  decoder combinators over a parsed yyjson document
 ;   Jsonx.Enc  runtime of the generated direct yyjson encoders
 ;   Jsonx.Dbn  runtime of the C readers `jsondec_gen gen-dbn` generates (see
-;              jsondec_dbn.h): one frame pool and the record writers, shared by
+;              jsondec_dbn.h): a pool per thread and record writers, shared by
 ;              every generated reader in a program. It has no OCaml values; name
 ;              it with `module _ = Jsonx.Dbn` so that dune's unused-libs check
 ;              sees the dependency. A consumer includes the header through a
@@ -20,7 +20,8 @@
  (foreign_stubs
   (language c)
   (names jsondec_dbn)
-  (flags :standard -O2))
+  (flags :standard -O2 -pthread))
+ (c_library_flags :standard -lpthread)
  (install_c_headers jsondec_dbn)
  (libraries
   ; janestreet

@@ -74,8 +74,11 @@ yyjson, not simdjson, because this path needs every value, where `gen-meta`
 skips; the bench had yyjson level with or ahead of simdjson once every value is
 read, and ahead whenever the document is walked twice.
 
-The runtime's pool is one per process: a frame is valid until the next read,
-and the readers are not thread safe.
+Each thread allocates an 8 MiB pool on its first read and reuses it across
+all mappings. A frame and any strings borrowed from it remain valid until
+the next read on that thread or until the thread exits. Reads on other
+threads use separate pools. The pthread key destructor frees the pool at
+thread exit.
 
 ## The mapping file
 

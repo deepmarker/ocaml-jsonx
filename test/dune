@@ -1,5 +1,6 @@
 (test
  (name test_jsondec)
+ (modules test_jsondec)
  (preprocess
   (pps ppx_jane))
  (libraries
@@ -10,3 +11,27 @@
   yyjson
   ; internal
   jsonx))
+
+(library
+ (name test_dbn_stubs)
+ (modules test_dbn_stubs)
+ (foreign_stubs
+  (language c)
+  (names test_dbn_stubs)
+  (flags :standard -O2 -Wall -Wextra))
+ (libraries jsonx))
+
+(test
+ (name test_dbn)
+ (modules test_dbn)
+ (link_flags
+  (-cclib -lyyjson))
+ (preprocess
+  (pps ppx_jane))
+ (libraries
+  ; janestreet
+  core
+  ; external
+  alcotest
+  ; internal
+  test_dbn_stubs))

@@ -167,9 +167,21 @@ type spec_field =
   ; s_reduce : string option
   }
 
+let known v keys =
+  List.iter (Jsonx.Dec.members v) ~f:(fun (k, _) ->
+    if not (List.mem keys k ~equal:String.equal)
+    then
+      Jsonx.Dec.refuse
+        { Jsonx.Dec.path = []
+        ; expected = sprintf "one of %s" (String.concat ~sep:", " keys)
+        ; actual = sprintf "the key %S" k
+        })
+;;
+
 let decode_spec =
   let open Jsonx.Dec in
   fun v ->
+    known v [ "name"; "description"; "reject_if_present"; "fields" ];
     let c = cursor v in
     let name = req c "name" string in
     let reject = Option.value (opt c "reject_if_present" (list string)) ~default:[] in
@@ -178,6 +190,7 @@ let decode_spec =
         c
         "fields"
         (list (fun v ->
+           known v [ "name"; "path"; "read"; "reduce" ];
            let c = cursor v in
            { s_name = req c "name" string
            ; s_path = req c "path" (list string)
@@ -219,7 +232,15 @@ let rec walk ir shape path ~required ~crosses =
   let%bind shape = resolve ir shape in
   match path, shape with
   | [], leaf -> Ok (required, crosses, leaf)
-  | "*" :: rest, Ir.Array elt -> walk ir elt rest ~required ~crosses:true
+  | "*" :: rest, Ir.Array elt ->
+    if crosses
+    then errf "crosses two arrays, which a path may not"
+    else (
+      let%bind elt = resolve ir elt in
+      match rest, elt with
+      | _ :: _, Ir.Object_or_array _ ->
+        errf "an array of object-or-array is not supported"
+      | _ -> walk ir elt rest ~required ~crosses:true)
   (* Through an object-or-array, a value is only there when the message has
      the branch the path takes, so nothing below it is required. *)
   | "*" :: _, Ir.Object_or_array { array; _ } ->
