@@ -1,11 +1,11 @@
 #include <stdlib.h>
-#include "jsondec_dbn.h"
+#include "jsondec_md.h"
 
 #define POOL_BYTES (8 << 20)
 
 static char *pool;
 
-int dbn_frame_read(dbn_frame *f, const char *frame, size_t len) {
+int md_frame_read(md_frame *f, const char *frame, size_t len) {
     yyjson_alc alc;
     if (!pool) pool = malloc(POOL_BYTES);
     if (!pool) return 0;

@@ -1,7 +1,7 @@
 {
-  "name": "dbn_okx_books",
-  "schema": "dbn-okx-books.json",
-  "description": "A books push as DBN MBO rows, one per level, asks then bids as the venue sends them. Only the books channel: books-rpi has the same shape and is a different book, and books5 and the tick-by-tick channels are other feeds. A snapshot is a Clear and Add rows; an update is Modify, or Cancel at size 0. order_id is the first sequence id the message covers (prevSeqId + 1 on an update, seqId on a snapshot) and sequence is its seqId. Not expressed here, and the lane's to handle from the metadata: a push whose seqId equals prevSeqId changed nothing, and one whose seqId is below prevSeqId is a sequence reset.",
+  "name": "md_okx_books",
+  "schema": "md-okx-books.json",
+  "description": "A books push as one Book message, asks then bids as the venue sends them. Only the books channel: books-rpi has the same shape and is a different book, and books5 and the tick-by-tick channels are other feeds. A snapshot is a Clear and Add rows; an update is Modify, or Cancel at size 0. order_id is the first sequence id the message covers (prevSeqId + 1 on an update, seqId on a snapshot) and sequence is its seqId. Not expressed here, and the lane's to handle from the metadata: a push whose seqId equals prevSeqId changed nothing, and one whose seqId is below prevSeqId is a sequence reset.",
   "when": { "path": ["arg", "channel"], "equals": "books" },
   "meta": [
     { "name": "channel", "path": ["arg", "channel"] },
@@ -20,11 +20,11 @@
     "level": { "price": 0, "size": 1 },
     "snapshot": { "path": ["action"], "equals": "snapshot", "default": true },
     "ts_event": { "first_of": [["data", 0, "ts"]], "unit": "ms" },
-    "order_id": {
+    "first_id": {
       "path": ["data", 0, "seqId"],
       "delta": { "path": ["data", 0, "prevSeqId"], "plus": 1 }
     },
-    "sequence": { "path": ["data", 0, "seqId"], "reduce": "u32" },
+    "last_id": { "path": ["data", 0, "seqId"] },
     "transit_from": "ts_event"
   }
 }

@@ -323,38 +323,38 @@ let object_or_array_rejects () =
 ;;
 
 (* A mapping is checked in full against the schema it maps: each of these
-   names something the schema cannot back, or something a DBN record cannot
+   names something the schema cannot back, or something a message cannot
    carry, and is refused. *)
-let dbn_rejects () =
+let md_rejects () =
   let ir =
-    match Jsondec_gen.Schema.of_string (load "dbn-trade.json") with
+    match Jsondec_gen.Schema.of_string (load "md-trade.json") with
     | Ok ir -> ir
     | Error e -> failf "trade schema: %s" (Jsondec_gen.Schema.to_string_hum e)
   in
   let book_ir =
-    match Jsondec_gen.Schema.of_string (load "dbn-book.json") with
+    match Jsondec_gen.Schema.of_string (load "md-book.json") with
     | Ok ir -> ir
     | Error e -> failf "book schema: %s" (Jsondec_gen.Schema.to_string_hum e)
   in
   let valid ir what mapping =
-    match Jsondec_gen.Dbn.of_string ir mapping with
+    match Jsondec_gen.Md.of_string ir mapping with
     | Ok _ -> ()
-    | Error e -> failf "%s: %s" what (Jsondec_gen.Dbn.to_string_hum e)
+    | Error e -> failf "%s: %s" what (Jsondec_gen.Md.to_string_hum e)
   in
   let refused ir ~mapping what ~pattern ~with_ ~says =
     if not (String.is_substring mapping ~substring:pattern)
     then failf "%s: the mapping has no %S to change" what pattern;
     match
-      Jsondec_gen.Dbn.of_string ir (String.substr_replace_first mapping ~pattern ~with_)
+      Jsondec_gen.Md.of_string ir (String.substr_replace_first mapping ~pattern ~with_)
     with
     | Ok _ -> failf "%s: should have been refused" what
     | Error e ->
-      let message = Jsondec_gen.Dbn.to_string_hum e in
+      let message = Jsondec_gen.Md.to_string_hum e in
       (* refused, and for the reason the case is about *)
       if not (String.is_substring message ~substring:says)
       then failf "%s: refused, but for %S, which does not say %S" what message says
   in
-  let trade = load "dbn-trade.dbn.json" in
+  let trade = load "md-trade.md.json" in
   valid ir "the trade mapping" trade;
   let refuse = refused ir ~mapping:trade in
   refuse
@@ -388,10 +388,10 @@ let dbn_rejects () =
     ~with_:{|"unit": "us"|}
     ~says:{|only ms|};
   refuse
-    "a sequence reduced other than into u32"
-    ~pattern:{|"reduce": "u32"|}
-    ~with_:{|"reduce": "u64"|}
-    ~says:{|only u32|};
+    "a sequence with a key it does not know"
+    ~pattern:{|"sequence": { "path": ["seq"]|}
+    ~with_:{|"sequence": { "reduce": "u32", "path": ["seq"]|}
+    ~says:{|found the key|};
   refuse
     "each that names no array"
     ~pattern:{|"each": ["data", "*"]|}
@@ -452,7 +452,7 @@ let dbn_rejects () =
     ~pattern:{|"path": ["data", "*", "T"], "read": "int", "reduce": "min"|}
     ~with_:{|"path": ["data", "*", "T"], "read": "int"|}
     ~says:{|needs a reduce|};
-  let book = load "dbn-book.dbn.json" in
+  let book = load "md-book.md.json" in
   valid book_ir "the book mapping" book;
   let refuse = refused book_ir ~mapping:book in
   refuse
@@ -509,7 +509,7 @@ let dbn_rejects () =
    channel, digit strings, a transit from the record's own time, a first id that
    depends on the message, and a quote. Each is refused for a reason of its
    own. *)
-let dbn_okx_rejects () =
+let md_okx_rejects () =
   let ir name =
     match Jsondec_gen.Schema.of_string (load name) with
     | Ok ir -> ir
@@ -519,21 +519,21 @@ let dbn_okx_rejects () =
     if not (String.is_substring mapping ~substring:pattern)
     then failf "%s: the mapping has no %S to change" what pattern;
     match
-      Jsondec_gen.Dbn.of_string ir (String.substr_replace_first mapping ~pattern ~with_)
+      Jsondec_gen.Md.of_string ir (String.substr_replace_first mapping ~pattern ~with_)
     with
     | Ok _ -> failf "%s: should have been refused" what
     | Error e ->
-      let message = Jsondec_gen.Dbn.to_string_hum e in
+      let message = Jsondec_gen.Md.to_string_hum e in
       if not (String.is_substring message ~substring:says)
       then failf "%s: refused, but for %S, which does not say %S" what message says
   in
   let valid ir what mapping =
-    match Jsondec_gen.Dbn.of_string ir mapping with
+    match Jsondec_gen.Md.of_string ir mapping with
     | Ok _ -> ()
-    | Error e -> failf "%s: %s" what (Jsondec_gen.Dbn.to_string_hum e)
+    | Error e -> failf "%s: %s" what (Jsondec_gen.Md.to_string_hum e)
   in
-  let trades_ir = ir "dbn-okx-trades.json" in
-  let trades = load "dbn-okx-trades.dbn.json" in
+  let trades_ir = ir "md-okx-trades.json" in
+  let trades = load "md-okx-trades.md.json" in
   valid trades_ir "the okx trades mapping" trades;
   let refuse = refused trades_ir ~mapping:trades in
   refuse
@@ -561,8 +561,8 @@ let dbn_okx_rejects () =
     ~pattern:{|"read": "digits", "reduce": "min"|}
     ~with_:{|"read": "digits", "reduce": "min", "default": "0"|}
     ~says:{|an integer has no default|};
-  let books_ir = ir "dbn-okx-books.json" in
-  let books = load "dbn-okx-books.dbn.json" in
+  let books_ir = ir "md-okx-books.json" in
+  let books = load "md-okx-books.md.json" in
   valid books_ir "the okx books mapping" books;
   let refuse = refused books_ir ~mapping:books in
   refuse
@@ -574,19 +574,19 @@ let dbn_okx_rejects () =
     "a delta that adds something that is not a number"
     ~pattern:{|"plus": 1|}
     ~with_:{|"plus": "one"|}
-    ~says:{|order_id.delta.plus|};
+    ~says:{|first_id.delta.plus|};
   refuse
     "a delta path the schema does not declare"
     ~pattern:{|"delta": { "path": ["data", 0, "prevSeqId"]|}
     ~with_:{|"delta": { "path": ["data", 0, "prev"]|}
     ~says:{|declares no member|};
   refuse
-    "an order_id with a key it does not know"
+    "a first_id with a key it does not know"
     ~pattern:{|"plus": 1 }|}
     ~with_:{|"plus": 1, "times": 2 }|}
     ~says:{|found the key|};
-  let bbo_ir = ir "dbn-okx-bbo.json" in
-  let bbo = load "dbn-okx-bbo.dbn.json" in
+  let bbo_ir = ir "md-okx-bbo.json" in
+  let bbo = load "md-okx-bbo.md.json" in
   valid bbo_ir "the okx bbo mapping" bbo;
   let refuse = refused bbo_ir ~mapping:bbo in
   refuse
@@ -627,9 +627,9 @@ let () =
       , [ test_case "rejects" `Quick meta_rejects
         ; test_case "object or array" `Quick object_or_array_rejects
         ] )
-    ; ( "dbn"
-      , [ test_case "rejects" `Quick dbn_rejects
-        ; test_case "rejects (strings, quotes)" `Quick dbn_okx_rejects
+    ; ( "md"
+      , [ test_case "rejects" `Quick md_rejects
+        ; test_case "rejects (strings, quotes)" `Quick md_okx_rejects
         ] )
     ]
 ;;

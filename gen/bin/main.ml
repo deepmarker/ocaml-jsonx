@@ -3,7 +3,7 @@ module Schema = Jsondec_gen.Schema
 module Emit = Jsondec_gen.Emit
 module Emit_enc = Jsondec_gen.Emit_enc
 module Emit_meta = Jsondec_gen.Emit_meta
-module Emit_dbn = Jsondec_gen.Emit_dbn
+module Emit_md = Jsondec_gen.Emit_md
 
 (* Shaped after [sbec], the SBE generator this repository already builds
    codecs with: a schema in, generated OCaml out, wired into a consumer's
@@ -133,9 +133,10 @@ let gen_meta =
        | Some output -> Out_channel.write_all output ~data:code)
 ;;
 
-let gen_dbn =
+let gen_md =
   Command.basic
-    ~summary:"generate a C reader that writes DBN records for a mapping of a schema"
+    ~summary:
+      "generate a C reader that writes market data messages for a mapping of a schema"
     (let%map_open.Command filename = schema_arg
      and mapping = anon ("MAPPING.json" %: Command.Param.string)
      and output =
@@ -145,28 +146,28 @@ let gen_dbn =
      in
      fun () ->
        let ir = parse_or_exit filename in
-       let dbn =
-         match Jsondec_gen.Dbn.of_string ir (In_channel.read_all mapping) with
-         | Ok dbn -> dbn
+       let md =
+         match Jsondec_gen.Md.of_string ir (In_channel.read_all mapping) with
+         | Ok md -> md
          | Error e ->
-           prerr_endline (sprintf "%s: %s" mapping (Jsondec_gen.Dbn.to_string_hum e));
+           prerr_endline (sprintf "%s: %s" mapping (Jsondec_gen.Md.to_string_hum e));
            exit 1
        in
        (* A mapping names its schema, so that one cannot be run against the other by
           mistake. *)
-       if not (String.equal dbn.schema (Filename.basename filename))
+       if not (String.equal md.schema (Filename.basename filename))
        then (
          prerr_endline
            (sprintf
               "%s: the mapping is for %s, not %s"
               mapping
-              dbn.schema
+              md.schema
               (Filename.basename filename));
          exit 1);
        let code =
          if header
-         then Emit_dbn.header dbn ~schema_id:ir.id
-         else Emit_dbn.source dbn ~schema_id:ir.id
+         then Emit_md.header md ~schema_id:ir.id
+         else Emit_md.source md ~schema_id:ir.id
        in
        match output with
        | None -> print_string code
@@ -181,7 +182,7 @@ let command =
     ; "gen", gen
     ; "gen-encoder", gen_encoder
     ; "gen-meta", gen_meta
-    ; "gen-dbn", gen_dbn
+    ; "gen-md", gen_md
     ]
 ;;
 

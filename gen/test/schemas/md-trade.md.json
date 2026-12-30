@@ -1,7 +1,7 @@
 {
-  "name": "dbn_trades",
-  "schema": "dbn-trade.json",
-  "description": "publicTrade.<symbol> as DBN MBP-0 trades, one per fill. The worker publishes this topic to Aeron; the instrument id, the size scale and the receive time come from the lane at emit time.",
+  "name": "md_trades",
+  "schema": "md-trade.json",
+  "description": "publicTrade.<symbol> as Trade messages, one per fill. The worker publishes this topic to Aeron; the instrument id, the size scale and the receive time come from the lane at emit time.",
   "when": { "path": ["topic"], "starts_with": "publicTrade." },
   "meta": [
     { "name": "ts", "path": ["ts"], "read": "int" },
@@ -16,7 +16,7 @@
     "size": { "path": ["v"], "scale": "qty" },
     "side": { "path": ["S"], "map": { "Buy": "B", "Sell": "A" } },
     "ts_event": { "path": ["T"], "unit": "ms" },
-    "sequence": { "path": ["seq"], "reduce": "u32" },
+    "sequence": { "path": ["seq"] },
     "transit_from": { "path": ["ts"], "unit": "ms" }
   }
 }

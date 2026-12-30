@@ -3,7 +3,7 @@ open Core
 (** {!Ir} into OCaml source.
 
     One backend among several the IR is meant to support: this one emits a
-    record and a decoder over {!Jsonx.Dec}. A DBN builder or a metadata
+    record and a decoder over {!Jsonx.Dec}. A market data writer or a metadata
     projection would be siblings, reading the same IR, which is why the IR
     carries no notion of any of them.
 

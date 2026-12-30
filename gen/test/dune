@@ -161,141 +161,141 @@
   (diff meta_sample.c.expected meta_sample.c.actual)))
 
 (rule
- (target dbn_trade.c.actual)
+ (target md_trade.c.actual)
  (deps
-  (:schema schemas/dbn-trade.json)
-  (:mapping schemas/dbn-trade.dbn.json)
+  (:schema schemas/md-trade.json)
+  (:mapping schemas/md-trade.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_trade.c.expected dbn_trade.c.actual)))
+  (diff md_trade.c.expected md_trade.c.actual)))
 
 (rule
- (target dbn_trade.h.actual)
+ (target md_trade.h.actual)
  (deps
-  (:schema schemas/dbn-trade.json)
-  (:mapping schemas/dbn-trade.dbn.json)
+  (:schema schemas/md-trade.json)
+  (:mapping schemas/md-trade.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_trade.h.expected dbn_trade.h.actual)))
+  (diff md_trade.h.expected md_trade.h.actual)))
 
 (rule
- (target dbn_book.c.actual)
+ (target md_book.c.actual)
  (deps
-  (:schema schemas/dbn-book.json)
-  (:mapping schemas/dbn-book.dbn.json)
+  (:schema schemas/md-book.json)
+  (:mapping schemas/md-book.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_book.c.expected dbn_book.c.actual)))
+  (diff md_book.c.expected md_book.c.actual)))
 
 (rule
- (target dbn_book.h.actual)
+ (target md_book.h.actual)
  (deps
-  (:schema schemas/dbn-book.json)
-  (:mapping schemas/dbn-book.dbn.json)
+  (:schema schemas/md-book.json)
+  (:mapping schemas/md-book.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_book.h.expected dbn_book.h.actual)))
+  (diff md_book.h.expected md_book.h.actual)))
 
 (rule
- (target dbn_okx_trades.c.actual)
+ (target md_okx_trades.c.actual)
  (deps
-  (:schema schemas/dbn-okx-trades.json)
-  (:mapping schemas/dbn-okx-trades.dbn.json)
+  (:schema schemas/md-okx-trades.json)
+  (:mapping schemas/md-okx-trades.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_trades.c.expected dbn_okx_trades.c.actual)))
+  (diff md_okx_trades.c.expected md_okx_trades.c.actual)))
 
 (rule
- (target dbn_okx_trades.h.actual)
+ (target md_okx_trades.h.actual)
  (deps
-  (:schema schemas/dbn-okx-trades.json)
-  (:mapping schemas/dbn-okx-trades.dbn.json)
+  (:schema schemas/md-okx-trades.json)
+  (:mapping schemas/md-okx-trades.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_trades.h.expected dbn_okx_trades.h.actual)))
+  (diff md_okx_trades.h.expected md_okx_trades.h.actual)))
 
 (rule
- (target dbn_okx_books.c.actual)
+ (target md_okx_books.c.actual)
  (deps
-  (:schema schemas/dbn-okx-books.json)
-  (:mapping schemas/dbn-okx-books.dbn.json)
+  (:schema schemas/md-okx-books.json)
+  (:mapping schemas/md-okx-books.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_books.c.expected dbn_okx_books.c.actual)))
+  (diff md_okx_books.c.expected md_okx_books.c.actual)))
 
 (rule
- (target dbn_okx_books.h.actual)
+ (target md_okx_books.h.actual)
  (deps
-  (:schema schemas/dbn-okx-books.json)
-  (:mapping schemas/dbn-okx-books.dbn.json)
+  (:schema schemas/md-okx-books.json)
+  (:mapping schemas/md-okx-books.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_books.h.expected dbn_okx_books.h.actual)))
+  (diff md_okx_books.h.expected md_okx_books.h.actual)))
 
 (rule
- (target dbn_okx_bbo.c.actual)
+ (target md_okx_bbo.c.actual)
  (deps
-  (:schema schemas/dbn-okx-bbo.json)
-  (:mapping schemas/dbn-okx-bbo.dbn.json)
+  (:schema schemas/md-okx-bbo.json)
+  (:mapping schemas/md-okx-bbo.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_bbo.c.expected dbn_okx_bbo.c.actual)))
+  (diff md_okx_bbo.c.expected md_okx_bbo.c.actual)))
 
 (rule
- (target dbn_okx_bbo.h.actual)
+ (target md_okx_bbo.h.actual)
  (deps
-  (:schema schemas/dbn-okx-bbo.json)
-  (:mapping schemas/dbn-okx-bbo.dbn.json)
+  (:schema schemas/md-okx-bbo.json)
+  (:mapping schemas/md-okx-bbo.md.json)
   (:gen %{bin:jsondec_gen}))
  (action
-  (run %{gen} gen-dbn %{schema} %{mapping} -header -o %{target})))
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
 
 (rule
  (alias runtest)
  (action
-  (diff dbn_okx_bbo.h.expected dbn_okx_bbo.h.actual)))
+  (diff md_okx_bbo.h.expected md_okx_bbo.h.actual)))

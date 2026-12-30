@@ -262,7 +262,7 @@ module Decimal = struct
     | exception Overflow -> None
   ;;
 
-  (* For an integer destination with its own ceiling -- a DBN size is a u32
+  (* For an integer destination with its own ceiling -- say a u32
      -- so the result is an [int] and never boxed. A value past [cap] is
      [cap]; one [scaled] refuses, or one below [Int.min_value], raises. *)
   let scaled_capped_exn t ~scale ~cap =
@@ -290,6 +290,13 @@ module Decimal = struct
         match Int64.to_int v with
         | Some v -> v
         | None -> raise_notrace Overflow))
+  ;;
+
+  (* Capped one past the largest value let through, so that the cap itself is
+     never taken for a value. *)
+  let scaled_int_exn t ~scale =
+    let n = scaled_capped_exn t ~scale ~cap:Int.max_value in
+    if n = Int.max_value then raise_notrace Overflow else n
   ;;
 
   let to_scaled s ~scale =

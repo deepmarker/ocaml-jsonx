@@ -13,7 +13,7 @@ generator that writes the decoders for you from a JSON Schema.
 |---|---|
 | `Jsonx.Dec` | decoder combinators over a parsed yyjson document: members, arrays, tuples, discriminated unions, exact `Decimal.t` for decimal strings |
 | `Jsonx.Enc` | the runtime of the generated direct encoders |
-| `Jsonx.Dbn` + `jsondec_dbn.h` | the runtime of the C readers `gen-dbn` writes: a frame pool and the record writers, for programs that turn feed frames into [Databento DBN](https://databento.com/docs/standards-and-conventions/databento-binary-encoding) records without building OCaml values |
+| `Jsonx.Md` + `jsondec_md.h` | the runtime of the C readers `gen-md` writes: a frame pool and the message writers, for programs that turn feed frames into Coinlake market data messages (SBE) without building OCaml values |
 | `jsondec_gen` | the generator |
 
 ## The generator
@@ -24,7 +24,7 @@ jsondec_gen dump   SCHEMA.json                # the normalised IR, as a sexp
 jsondec_gen gen    SCHEMA.json -o OUT.ml      # OCaml decoder  (-intf for the interface)
 jsondec_gen gen-encoder SCHEMA.json -o OUT.ml # OCaml direct yyjson encoder
 jsondec_gen gen-meta SCHEMA.json PROJECTION.json -cpp -o OUT.cpp  # metadata reader over simdjson (-c: over yyjson)
-jsondec_gen gen-dbn SCHEMA.json MAPPING.json -o OUT.c         # C reader writing DBN records
+jsondec_gen gen-md SCHEMA.json MAPPING.json -o OUT.c         # C reader writing market data messages
 ```
 
 Run it on every build so a schema and its codec cannot drift apart:
@@ -48,9 +48,9 @@ generated output beside them ([`gen/test`](gen/test), `*.expected`) so a change
 to the generator shows up as a reviewable diff.
 
 For the C backend, a consumer lists `jsonx` in its `(libraries)`; the header is
-exported with the library, so its stubs can `#include <jsondec_dbn.h>`.
+exported with the library, so its stubs can `#include <jsondec_md.h>`.
 
-More in [`doc/`](doc): the design of the generator and of the DBN backend.
+More in [`doc/`](doc): the design of the generator and of the market data backend.
 
 ## Installing
 

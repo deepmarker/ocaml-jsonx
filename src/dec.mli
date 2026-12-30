@@ -61,8 +61,8 @@ module Decimal : sig
 
   (** [scaled t ~scale] is that decimal times [10^scale] as an exact
       integer, or [None] if it overflows an [int64]. What a backend calls to
-      put an already-parsed decimal into a destination's fixed point — a DBN
-      price is [~scale:9], a size uses the instrument's quantity scale — so
+      put an already-parsed decimal into a destination's fixed point — a
+      price in [1e-9] is [~scale:9], a size uses the instrument's quantity scale — so
       that the overflow check lives in one place rather than in each
       backend. *)
   val scaled : t -> scale:int -> int64 option
@@ -76,10 +76,13 @@ module Decimal : sig
   val scaled_exn : t -> scale:int -> int64
 
   (** {!scaled} as an [int] capped at [cap] (which must be positive), for an
-      integer destination with its own ceiling such as a DBN size: a value
+      integer destination with its own ceiling such as a u32: a value
       above [cap] is [cap]. Raises {!Overflow} where {!scaled} is [None], and
       for a value below [Int.min_value]. *)
   val scaled_capped_exn : t -> scale:int -> cap:int -> int
+
+  (** {!scaled} as an [int]: raises {!Overflow} where it does not fit one. *)
+  val scaled_int_exn : t -> scale:int -> int
 
   (** [to_scaled s ~scale] is [s] times [10^scale] as an exact integer, or
       [None] if [s] is not a plain decimal or the result overflows an

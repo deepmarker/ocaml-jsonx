@@ -1,6 +1,6 @@
 open Core
 
-(** A DBN mapping: what the frames of a wire schema become, checked against
+(** A market data mapping: what the frames of a wire schema become, checked against
     the schema's {!Ir}.
 
     The IR describes the wire and nothing else, so what a consumer makes of a
@@ -14,9 +14,8 @@ open Core
     projection's are, which is what lets a mapping be read against the
     venue's documentation.
 
-    The conventions every record shares (the scaling, the action codes, the
-    flags) belong to the destination and are not spelled in a mapping; see
-    doc/jsondec-gen-dbn-backend.md. *)
+    The conventions every record shares (the scaling, the layouts) belong to the destination and are not spelled in a mapping; see
+    doc/jsondec-gen-md-backend.md. *)
 
 type segment =
   | Member of string
@@ -111,13 +110,13 @@ type book =
   ; size_index : int
   ; snapshot : snapshot option
     (** [None] for a venue whose messages are always deltas (Binance's diff
-        depth): there is then no clear row and no added rows *)
+        depth): none ever replaces the book *)
   ; ts_event : num list (** the first one present *)
-  ; order_id : num
-  ; order_id_delta : (num * int) option
-    (** what a delta's first id is, where it is not [order_id]: the number plus
+  ; first_id : num
+  ; first_id_delta : (num * int) option
+    (** what a delta's first id is, where it is not [first_id]: the number plus
         a constant *)
-  ; sequence : num
+  ; last_id : num
   ; transit_from : transit
   }
 [@@deriving sexp_of]
@@ -660,11 +659,7 @@ let check_trade ir v =
     num_of ir ~base ~what:"ts_event" p
   in
   let%bind sequence =
-    let%bind () = only "sequence" seq_v [ "path"; "reduce" ] in
-    let%bind r = string_of "sequence" seq_v "reduce" in
-    let%bind () =
-      if String.equal r "u32" then Ok () else errf "sequence: reduce %S (only u32)" r
-    in
+    let%bind () = only "sequence" seq_v [ "path" ] in
     let%bind p = path_of "sequence" seq_v "path" in
     num_of ir ~base ~what:"sequence" p
   in
@@ -683,8 +678,8 @@ let check_book ir v =
       ; "level"
       ; "snapshot"
       ; "ts_event"
-      ; "order_id"
-      ; "sequence"
+      ; "first_id"
+      ; "last_id"
       ; "transit_from"
       ]
   in
@@ -767,29 +762,25 @@ let check_book ir v =
     let%bind ts_v = get "records" v "ts_event" in
     ts_sources ir ts_v
   in
-  let%bind order_id, order_id_delta =
-    let%bind fv = get "records" v "order_id" in
-    let%bind () = only "order_id" fv [ "path"; "delta" ] in
-    let%bind p = path_of "order_id" fv "path" in
-    let%bind id = num_of ir ~base:None ~what:"order_id" p in
+  let%bind first_id, first_id_delta =
+    let%bind fv = get "records" v "first_id" in
+    let%bind () = only "first_id" fv [ "path"; "delta" ] in
+    let%bind p = path_of "first_id" fv "path" in
+    let%bind id = num_of ir ~base:None ~what:"first_id" p in
     match member fv "delta" with
     | None -> Ok (id, None)
     | Some d ->
-      let%bind () = only "order_id.delta" d [ "path"; "plus" ] in
-      let%bind dp = path_of "order_id.delta" d "path" in
-      let%bind plus = int_of "order_id.delta" d "plus" in
-      let%map dn = num_optional ir ~what:"order_id.delta" dp in
+      let%bind () = only "first_id.delta" d [ "path"; "plus" ] in
+      let%bind dp = path_of "first_id.delta" d "path" in
+      let%bind plus = int_of "first_id.delta" d "plus" in
+      let%map dn = num_optional ir ~what:"first_id.delta" dp in
       id, Some (dn, plus)
   in
-  let%bind sequence =
-    let%bind fv = get "records" v "sequence" in
-    let%bind () = only "sequence" fv [ "path"; "reduce" ] in
-    let%bind r = string_of "sequence" fv "reduce" in
-    let%bind () =
-      if String.equal r "u32" then Ok () else errf "sequence: reduce %S (only u32)" r
-    in
-    let%bind p = path_of "sequence" fv "path" in
-    num_of ir ~base:None ~what:"sequence" p
+  let%bind last_id =
+    let%bind fv = get "records" v "last_id" in
+    let%bind () = only "last_id" fv [ "path" ] in
+    let%bind p = path_of "last_id" fv "path" in
+    num_of ir ~base:None ~what:"last_id" p
   in
   let%bind transit_from =
     let%bind tv = get "records" v "transit_from" in
@@ -802,9 +793,9 @@ let check_book ir v =
        ; size_index
        ; snapshot
        ; ts_event
-       ; order_id
-       ; order_id_delta
-       ; sequence
+       ; first_id
+       ; first_id_delta
+       ; last_id
        ; transit_from
        })
 ;;
@@ -871,11 +862,7 @@ let check_quote ir v =
   in
   let%bind sequence =
     let%bind sv = get "records" v "sequence" in
-    let%bind () = only "sequence" sv [ "path"; "reduce" ] in
-    let%bind r = string_of "sequence" sv "reduce" in
-    let%bind () =
-      if String.equal r "u32" then Ok () else errf "sequence: reduce %S (only u32)" r
-    in
+    let%bind () = only "sequence" sv [ "path" ] in
     let%bind p = path_of "sequence" sv "path" in
     num_of ir ~base:None ~what:"sequence" p
   in

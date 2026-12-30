@@ -8,7 +8,7 @@ open Core
     ever interprets a raw schema keyword.
 
     The IR describes {e the wire} and nothing else. It deliberately carries
-    no notion of DBN, of a metadata projection, or of any other consumer:
+    no notion of a market data format, of a metadata projection, or of any other consumer:
     those are backends over this type. Putting a destination's concepts in
     here would mean every venue schema had to be revisited to add the next
     destination. *)

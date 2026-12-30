@@ -1,7 +1,7 @@
 {
-  "name": "dbn_book",
-  "schema": "dbn-book.json",
-  "description": "orderbook.<levels>.<symbol> as DBN MBO rows, one per level. A level-count book only: the rpi book has other levels and the full book has no snapshot, so neither matches. The lane builds the depth context (session, continuity by update id, a snapshot on type or on u = 1) from the metadata.",
+  "name": "md_book",
+  "schema": "md-book.json",
+  "description": "orderbook.<levels>.<symbol> as one Book message. A level-count book only: the rpi book has other levels and the full book has no snapshot, so neither matches. The lane builds the depth context (session, continuity by update id, a snapshot on type or on u = 1) from the metadata.",
   "when": { "path": ["topic"], "matches": "orderbook.<digits>.*" },
   "meta": [
     { "name": "ts", "path": ["ts"], "read": "int" },
@@ -21,8 +21,8 @@
     "level": { "price": 0, "size": 1 },
     "snapshot": { "path": ["type"], "equals": "snapshot", "default": true },
     "ts_event": { "first_of": [["cts"], ["ts"]], "unit": "ms" },
-    "order_id": { "path": ["data", "u"] },
-    "sequence": { "path": ["data", "u"], "reduce": "u32" },
+    "first_id": { "path": ["data", "u"] },
+    "last_id": { "path": ["data", "u"] },
     "transit_from": { "path": ["ts"], "unit": "ms" }
   }
 }
