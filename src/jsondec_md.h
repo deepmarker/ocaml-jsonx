@@ -117,7 +117,7 @@ _Static_assert(sizeof(md_quote) == 12 + 76, "quote");
 _Static_assert(sizeof(md_book) == 12 + 59 + 4, "book");
 _Static_assert(sizeof(md_level) == 17, "level");
 
-enum { MD_SCHEMA_ID = 0x4D44, MD_SCHEMA_VERSION = 1 };
+enum { MD_SCHEMA_ID = 0x4D44, MD_SCHEMA_VERSION = 2 };
 enum { MD_TRADE = 2, MD_QUOTE = 3, MD_BOOK = 4 };
 enum { MD_SNAPSHOT = 1 << 0 };
 
