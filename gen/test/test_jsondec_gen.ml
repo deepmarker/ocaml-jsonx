@@ -608,7 +608,31 @@ let md_okx_rejects () =
     "an envelope transit without a unit"
     ~pattern:{|"transit_from": "ts_event"|}
     ~with_:{|"transit_from": { "path": ["data", 0, "ts"] }|}
-    ~says:{|unit|}
+    ~says:{|unit|};
+  let option_ir = ir "md-option.json" in
+  let option = load "md-option.md.json" in
+  valid option_ir "the option ticker mapping" option;
+  let refuse = refused option_ir ~mapping:option in
+  refuse
+    "a field it does not know"
+    ~pattern:{|"index_px"|}
+    ~with_:{|"index"|}
+    ~says:{|found the key|};
+  refuse
+    "a number that is a string"
+    ~pattern:{|"mark_price"|}
+    ~with_:{|"state"|}
+    ~says:{|mark_px must be a number|};
+  refuse
+    "a whole ticker told by a value the schema does not have"
+    ~pattern:{|"equals": "snapshot"|}
+    ~with_:{|"equals": "full"|}
+    ~says:{|does not allow|};
+  refuse
+    "no prefix at all"
+    ~pattern:{|"incremental_ticker."|}
+    ~with_:{|""|}
+    ~says:{|an empty starts_with|}
 ;;
 
 let () =

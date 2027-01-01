@@ -10,6 +10,7 @@
 #ifndef JSONDEC_MD_H
 #define JSONDEC_MD_H
 
+#include <math.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -67,11 +68,13 @@ static inline int md_digits(yyjson_val *v, int64_t *out) {
     return 1;
 }
 
-/* Milliseconds as nanoseconds. A frame stamped beyond the year 2286 is not a
-   timestamp. */
+/* Milliseconds as nanoseconds, which an OCaml int must hold: a frame stamped beyond the
+   year 2116 has no timestamp. */
+#define MD_MAX_MS 4611686018427LL
+
 static inline int md_ms(yyjson_val *v, int64_t *ns) {
     int64_t ms;
-    if (!md_int(v, &ms) || ms < 0 || ms >= 10000000000000LL) return 0;
+    if (!md_int(v, &ms) || ms < 0 || ms > MD_MAX_MS) return 0;
     *ns = ms * 1000000LL;
     return 1;
 }
@@ -79,7 +82,7 @@ static inline int md_ms(yyjson_val *v, int64_t *ns) {
 /* The same, from a string of digits. */
 static inline int md_ms_digits(yyjson_val *v, int64_t *ns) {
     int64_t ms;
-    if (!md_digits(v, &ms) || ms >= 10000000000000LL) return 0;
+    if (!md_digits(v, &ms) || ms > MD_MAX_MS) return 0;
     *ns = ms * 1000000LL;
     return 1;
 }
@@ -135,6 +138,37 @@ static inline int md_scaled(int64_t m, int e, int scale, int64_t *out) {
         else *out = (-2 * r > p) ? q - 1 : q;
     }
     return 1;
+}
+
+/* A JSON number into [out], which an absent member or a null leaves as it was. 0 for
+   anything else. */
+static inline int md_number(yyjson_val *v, double *out) {
+    if (!v || yyjson_is_null(v)) return 1;
+    if (!yyjson_is_num(v)) return 0;
+    *out = yyjson_get_num(v);
+    return 1;
+}
+
+/* Whether [v] is there, and not null. */
+static inline int md_present(yyjson_val *v) { return v && !yyjson_is_null(v); }
+
+/* [x * 10^scale] as the nearest integer, a half going up, as Coinlake_md.Scaled.of_float
+   has it; 0 if it does not fit an OCaml int, or is not a number. */
+static inline int md_scaled_number(double x, int scale, int64_t *out) {
+    double p = scale >= 0 && scale <= 18 ? (double)md_pow10[scale] : pow(10., scale);
+    double t = x * p;
+    if (!(t > -4611686018427387904. && t < 4611686018427387904.)) return 0;
+    if (t > -4503599627370496. && t < 4503599627370496.)
+        /* A half added to the largest double below it makes 1. */
+        t = t == 0.49999999999999994 ? 0. : floor(t + .5);
+    *out = (int64_t)t;
+    return 1;
+}
+
+/* The same, [absent] for a NaN. */
+static inline int md_scaled_opt(double x, int scale, int64_t absent, int64_t *out) {
+    if (isnan(x)) return *out = absent, 1;
+    return md_scaled_number(x, scale, out);
 }
 
 /* A price: a decimal string, scaled by 10^scale. */

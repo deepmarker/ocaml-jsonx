@@ -33,7 +33,7 @@ type token =
 
 type matcher =
   | Equals of string
-  | Starts_with of string
+  | Starts_with of string list (** with any of them *)
   | Matches of token list
 [@@deriving sexp_of]
 
@@ -139,10 +139,49 @@ type quote =
   }
 [@@deriving sexp_of]
 
+(** A number of an option's ticker. Each is a member the venue may leave out of a
+    message, or send as null, to say it has not changed. *)
+type option_field =
+  | Mark_px
+  | Forward_px
+  | Index_px
+  | Open_interest
+  | Volume
+  | Bid_px
+  | Bid_qty
+  | Ask_px
+  | Ask_qty
+  | Delta
+  | Gamma
+  | Vega
+  | Theta
+  | Rho
+  | Mark_iv
+  | Bid_iv
+  | Ask_iv
+[@@deriving sexp_of, equal, enumerate]
+
+(** What a venue computes of an option, sent whole once and then as changes. Unlike
+    the other records it is not made from one frame alone: the reader keeps, for each
+    option, what the frames so far have said. *)
+type option_ticker =
+  { replaces : snapshot (** whether a frame is the whole ticker, or a change *)
+  ; is_option : path
+    (** the member a whole ticker has if it is an option's: other instruments' share
+        the channel *)
+  ; fields : (option_field * path) list (** one not mapped is always absent *)
+  ; greeks_scale : int
+  ; iv_scale : int
+  ; ts_event : num
+  ; transit_from : transit
+  }
+[@@deriving sexp_of]
+
 type records =
   | Trade of trade
   | Book of book
   | Quote of quote
+  | Option_ticker of option_ticker
 [@@deriving sexp_of]
 
 type t =
@@ -172,7 +211,7 @@ type spec_meta =
 type spec_when =
   { w_path : path
   ; w_equals : string option
-  ; w_starts_with : string option
+  ; w_starts_with : string list option
   ; w_matches : string option
   }
 
@@ -216,13 +255,20 @@ let decode_meta : spec_meta Jsonx.Dec.decoder =
   }
 ;;
 
+let one_or_more : string list Jsonx.Dec.decoder =
+  fun v ->
+  match Yyjson.string_value v with
+  | Some s -> [ s ]
+  | None -> Jsonx.Dec.list Jsonx.Dec.string v
+;;
+
 let decode_when : spec_when Jsonx.Dec.decoder =
   fun v ->
   known v [ "path"; "equals"; "starts_with"; "matches" ];
   let c = Jsonx.Dec.cursor v in
   { w_path = Jsonx.Dec.req c "path" path
   ; w_equals = Jsonx.Dec.opt c "equals" Jsonx.Dec.string
-  ; w_starts_with = Jsonx.Dec.opt c "starts_with" Jsonx.Dec.string
+  ; w_starts_with = Jsonx.Dec.opt c "starts_with" one_or_more
   ; w_matches = Jsonx.Dec.opt c "matches" Jsonx.Dec.string
   }
 ;;
@@ -401,7 +447,8 @@ let check_when ir (w : spec_when) =
        match w.w_equals, w.w_starts_with, w.w_matches with
        | Some p, None, None when not (String.is_empty p) -> Ok (Equals p)
        | Some _, None, None -> errf "an empty equals"
-       | None, Some p, None when not (String.is_empty p) -> Ok (Starts_with p)
+       | None, Some (_ :: _ as ps), None when not (List.exists ps ~f:String.is_empty) ->
+         Ok (Starts_with ps)
        | None, Some _, None -> errf "an empty starts_with"
        | None, None, Some p -> Result.map (tokens_of_pattern p) ~f:(fun t -> Matches t)
        | None, None, None -> errf "needs equals, starts_with or matches"
@@ -667,6 +714,26 @@ let check_trade ir v =
   Ok (Trade { each; price; size; side; side_map; ts_event; sequence; transit_from })
 ;;
 
+let check_snapshot ir v key =
+  let open Result.Let_syntax in
+  let%bind snap_v = get "records" v key in
+  let%bind () = only key snap_v [ "path"; "equals"; "default" ] in
+  let%bind p = path_of key snap_v "path" in
+  let%bind equals = string_of key snap_v "equals" in
+  let%bind d = get key snap_v "default" in
+  let%bind default = decode (key ^ ".default") Jsonx.Dec.bool d in
+  let%bind required, _, l = leaf ir ir.root p in
+  let%bind () =
+    match enum_values l with
+    | Some vs when List.mem vs equals ~equal:String.equal -> Ok ()
+    | Some _ -> errf "%s: the schema does not allow %S" key equals
+    | None -> errf "%s must be an enum in the schema" key
+  in
+  if required && default
+  then errf "%s: a default is for a member the schema leaves optional" key
+  else Ok { path = p; equals; default }
+;;
+
 let check_book ir v =
   let open Result.Let_syntax in
   let%bind () =
@@ -738,25 +805,7 @@ let check_book ir v =
     match Yyjson.string_value snap_v with
     | Some "never" -> Ok None
     | Some s -> errf "snapshot: %S (the string form is \"never\")" s
-    | None ->
-      let%bind () = only "snapshot" snap_v [ "path"; "equals"; "default" ] in
-      let%bind p = path_of "snapshot" snap_v "path" in
-      let%bind equals = string_of "snapshot" snap_v "equals" in
-      let%bind d = get "snapshot" snap_v "default" in
-      let%bind default = decode "snapshot.default" Jsonx.Dec.bool d in
-      let%bind required, _, l = leaf ir ir.root p in
-      let%bind () =
-        match enum_values l with
-        | Some vs when List.mem vs equals ~equal:String.equal -> Ok ()
-        | Some _ -> errf "snapshot: the schema does not allow %S" equals
-        | None -> errf "snapshot must be an enum in the schema"
-      in
-      let%bind () =
-        if required && default
-        then errf "snapshot: a default is for a member the schema leaves optional"
-        else Ok ()
-      in
-      Ok (Some { path = p; equals; default })
+    | None -> Result.map (check_snapshot ir v "snapshot") ~f:Option.some
   in
   let%bind ts_event =
     let%bind ts_v = get "records" v "ts_event" in
@@ -873,6 +922,73 @@ let check_quote ir v =
   Ok (Quote { bid; ask; ts_event; sequence; transit_from })
 ;;
 
+let option_field_name field =
+  Sexp.to_string (sexp_of_option_field field) |> String.uncapitalize
+;;
+
+(* A JSON number the schema lets the venue leave out or send as null. *)
+let check_number ir ~what path =
+  let open Result.Let_syntax in
+  let%bind _, crosses, l = leaf ir ir.root path in
+  if crosses
+  then errf "%s crosses an array" what
+  else (
+    match l with
+    | Scalar Float | Nullable (Scalar Float) -> Ok ()
+    | _ -> errf "%s must be a number" what)
+;;
+
+let check_option_ticker ir v =
+  let open Result.Let_syntax in
+  let names = List.map all_of_option_field ~f:option_field_name in
+  let%bind () =
+    only
+      "records"
+      v
+      [ "kind"
+      ; "replaces"
+      ; "is_option"
+      ; "fields"
+      ; "greeks_scale"
+      ; "iv_scale"
+      ; "ts_event"
+      ; "transit_from"
+      ]
+  in
+  let%bind replaces = check_snapshot ir v "replaces" in
+  let%bind is_option = path_of "records" v "is_option" in
+  let%bind _, crosses, _ = leaf ir ir.root is_option in
+  let%bind () = if crosses then errf "is_option crosses an array" else Ok () in
+  let%bind fields_v = get "records" v "fields" in
+  let%bind () = only "fields" fields_v names in
+  let%bind fields =
+    List.filter_map all_of_option_field ~f:(fun field ->
+      let what = option_field_name field in
+      member fields_v what
+      |> Option.map ~f:(fun _ ->
+        let%bind p = path_of "fields" fields_v what in
+        let%map () = check_number ir ~what p in
+        field, p))
+    |> Result.all
+  in
+  let%bind greeks_scale = int_of "records" v "greeks_scale" in
+  let%bind iv_scale = int_of "records" v "iv_scale" in
+  let%bind ts_v = get "records" v "ts_event" in
+  let%bind ts_event =
+    match%bind ts_sources ir ts_v with
+    | [ n ] -> Ok n
+    | _ -> errf "ts_event of an option's ticker is one path"
+  in
+  let%bind transit_from =
+    match%bind get "records" v "transit_from" >>= transit_of ir with
+    | Event_time -> Ok Event_time
+    | Time_from _ -> errf "transit_from of an option's ticker is \"ts_event\""
+  in
+  Ok
+    (Option_ticker
+       { replaces; is_option; fields; greeks_scale; iv_scale; ts_event; transit_from })
+;;
+
 (* Everything is checked inside the decoder: the values it reads point into
    the document, which [Jsonx.Dec.of_string] frees before it returns. *)
 let check ir v =
@@ -898,7 +1014,8 @@ let check ir v =
        | "trade" -> check_trade ir records
        | "book" -> check_book ir records
        | "quote" -> check_quote ir records
-       | k -> errf "unknown kind %S (trade, book or quote)" k)
+       | "option_ticker" -> check_option_ticker ir records
+       | k -> errf "unknown kind %S (trade, book, quote or option_ticker)" k)
   in
   Ok { name; schema; when_; meta; records }
 ;;

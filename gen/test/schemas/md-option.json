@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "md/option",
+  "title": "MdOption",
+  "description": "A ticker sent whole, then as changes (Deribit's, cut down).",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "channel",
+    "data"
+  ],
+  "properties": {
+    "channel": {
+      "type": "string"
+    },
+    "data": {
+      "$ref": "#/$defs/ticker"
+    }
+  },
+  "$defs": {
+    "stats": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [],
+      "properties": {
+        "volume": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "high": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        }
+      }
+    },
+    "greeks": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [],
+      "properties": {
+        "delta": {
+          "type": "number"
+        },
+        "rho": {
+          "type": "number"
+        }
+      }
+    },
+    "ticker": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "instrument_name",
+        "timestamp"
+      ],
+      "properties": {
+        "instrument_name": {
+          "type": "string"
+        },
+        "timestamp": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "type": {
+          "enum": [
+            "snapshot",
+            "change"
+          ],
+          "x-ocaml-name": "typ"
+        },
+        "state": {
+          "type": "string"
+        },
+        "stats": {
+          "$ref": "#/$defs/stats"
+        },
+        "greeks": {
+          "$ref": "#/$defs/greeks"
+        },
+        "index_price": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "mark_price": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "last_price": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "best_bid_price": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "best_bid_amount": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        },
+        "mark_iv": {
+          "type": "number",
+          "x-ocaml-nullable": true
+        }
+      }
+    }
+  }
+}

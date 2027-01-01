@@ -80,6 +80,53 @@ let delta_expr (transit : transit) ts =
 
 (* {1 The header} *)
 
+let declare_emit b (t : Md.t) =
+  bprintf b "/* The bytes [%s_emit] writes, or -1. */\n" t.name;
+  bprintf b "long %s_need(const md_frame *f);\n\n" t.name;
+  bprintf
+    b
+    "/* The records, into [out], which holds [%s_need] bytes. Their length, or -1. */\n"
+    t.name;
+  bprintf b "long %s_emit(const md_frame *f, const md_ids *ids, uint8_t *out);\n\n" t.name
+;;
+
+let c_field field = Md.option_field_name field
+
+let declare_option_ticker b (t : Md.t) =
+  bprintf
+    b
+    "/* What the frames so far have said of one option, NaN where nothing. Its bytes may \
+     be copied. */\n\
+     typedef struct {\n\
+    \    int64_t ts_event;\n";
+  List.iter Md.all_of_option_field ~f:(fun f -> bprintf b "    double %s;\n" (c_field f));
+  bprintf b "} %s_state_t;\n\n" t.name;
+  bprintf
+    b
+    "/* 1 if the frame is a whole ticker, 0 if it is what has changed of one. */\n\
+     int %s_replaces(const md_frame *f);\n\n\
+     /* Of a whole ticker, whether it is an option's. */\n\
+     int %s_is_option(const md_frame *f);\n\n"
+    t.name
+    t.name;
+  bprintf
+    b
+    "/* Puts what the frame says in [s], on top of what is there unless [replaces]. 0, \
+     and [s]\n\
+    \   is as it was, if the frame is not what the schema says. */\n\
+     int %s_update(const md_frame *f, int replaces, %s_state_t *s);\n\n"
+    t.name
+    t.name;
+  bprintf
+    b
+    "/* The message that says [s], into [out], which holds md_option_ticker_size() \
+     bytes. Its\n\
+    \   length, or -1 if a value does not fit. */\n\
+     long %s_emit(const %s_state_t *s, const md_ids *ids, uint8_t *out);\n\n"
+    t.name
+    t.name
+;;
+
 let header (t : Md.t) ~schema_id =
   let b = Buffer.create 1024 in
   let guard = String.uppercase t.name ^ "_H" in
@@ -112,13 +159,9 @@ let header (t : Md.t) ~schema_id =
     "/* 1 and the metadata; 0 if the frame is not what the schema says, and the caller \
      falls back. */\n";
   bprintf b "int %s_meta(const md_frame *f, %s_meta_t *m);\n\n" t.name t.name;
-  bprintf b "/* The bytes [%s_emit] writes, or -1. */\n" t.name;
-  bprintf b "long %s_need(const md_frame *f);\n\n" t.name;
-  bprintf
-    b
-    "/* The records, into [out], which holds [%s_need] bytes. Their length, or -1. */\n"
-    t.name;
-  bprintf b "long %s_emit(const md_frame *f, const md_ids *ids, uint8_t *out);\n\n" t.name;
+  (match t.records with
+   | Trade _ | Book _ | Quote _ -> declare_emit b t
+   | Option_ticker _ -> declare_option_ticker b t);
   bprintf b "#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
   Buffer.contents b
 ;;
@@ -138,13 +181,17 @@ let emit_match b (t : Md.t) =
        (String.length p)
        (c_string p)
        (String.length p)
-   | Starts_with p ->
-     bprintf
-       b
-       "    return n >= %d && memcmp(s, %s, %d) == 0;\n"
-       (String.length p)
-       (c_string p)
-       (String.length p)
+   | Starts_with ps ->
+     let test p =
+       let n = String.length p in
+       sprintf "n >= %d && memcmp(s, %s, %d) == 0" n (c_string p) n
+     in
+     let any =
+       match List.map ps ~f:test with
+       | [ one ] -> one
+       | tests -> String.concat ~sep:" || " (List.map tests ~f:(sprintf "(%s)"))
+     in
+     bprintf b "    return %s;\n" any
    | Matches tokens ->
      bprintf b "    size_t i = 0;\n";
      let ended =
@@ -464,6 +511,116 @@ let emit_quote b (t : Md.t) (r : quote) =
     (delta_expr r.transit_from "ts_evt")
 ;;
 
+(* {1 Options' tickers} *)
+
+let emit_option_update b (t : Md.t) (r : option_ticker) =
+  bprintf
+    b
+    "int %s_update(const md_frame *f, int replaces, %s_state_t *s) {\n\
+    \    %s_state_t n;\n\
+    \    if (!replaces) n = *s;\n\
+    \    else n = (%s_state_t){0"
+    t.name
+    t.name
+    t.name
+    t.name;
+  List.iter Md.all_of_option_field ~f:(fun _ -> bprintf b ", NAN");
+  bprintf b "};\n";
+  bprintf
+    b
+    "    if (!%s) return 0;\n"
+    (read_ms r.ts_event (expr root r.ts_event.path) "n.ts_event");
+  (* The members of one object are looked up in it, not each from the root. *)
+  let parent (_, path) = List.drop_last_exn path in
+  let groups =
+    List.group r.fields ~break:(fun a b -> not (equal_path (parent a) (parent b)))
+  in
+  List.iter groups ~f:(fun group ->
+    let name path = expr "o" [ List.last_exn path ] in
+    bprintf
+      b
+      "    {\n        yyjson_val *o = %s;\n"
+      (expr root (parent (List.hd_exn group)));
+    List.iter group ~f:(fun (field, path) ->
+      bprintf
+        b
+        "        if (!md_number(%s, &n.%s)) return 0;\n"
+        (name path)
+        (c_field field));
+    bprintf b "    }\n");
+  bprintf b "    *s = n;\n    return 1;\n}\n\n"
+;;
+
+let emit_option_emit b (t : Md.t) (r : option_ticker) =
+  bprintf
+    b
+    "/* Zero is a side with no order, or no volatility found for its price. */\n\
+     static int best(double px, double qty, int64_t *out) {\n\
+    \    return md_scaled_opt(px > 0 && !(qty <= 0) ? px : NAN, MD_PRICE_SCALE, \
+     MD_NO_PRICE, out);\n\
+     }\n\n\
+     static int volatility(double x, uint32_t *out) {\n\
+    \    int64_t v;\n\
+    \    if (!md_scaled_opt(x > 0 ? x : NAN, %d, MD_NO_COUNT, &v) || v > MD_NO_COUNT) \
+     return 0;\n\
+    \    *out = (uint32_t)v;\n\
+    \    return 1;\n\
+     }\n\n"
+    r.iv_scale;
+  bprintf
+    b
+    "long %s_emit(const %s_state_t *s, const md_ids *ids, uint8_t *out) {\n\
+    \    md_option o;\n\
+    \    o.ts_event = s->ts_event;\n\
+    \    o.greeks_exponent = %d;\n\
+    \    o.iv_exponent = %d;\n"
+    t.name
+    t.name
+    (-r.greeks_scale)
+    (-r.iv_scale);
+  let scaled scale name =
+    sprintf "md_scaled_opt(s->%s, %s, MD_NO_PRICE, &o.%s)" name scale name
+  in
+  let value field =
+    let name = c_field field in
+    match field with
+    | Mark_px | Forward_px | Index_px -> Some (scaled "MD_PRICE_SCALE" name)
+    | Open_interest | Volume -> Some (scaled "ids->qty_scale" name)
+    | Delta | Gamma | Vega | Theta | Rho ->
+      Some (scaled (Int.to_string r.greeks_scale) name)
+    | Mark_iv | Bid_iv | Ask_iv -> Some (sprintf "volatility(s->%s, &o.%s)" name name)
+    | Bid_px -> Some "best(s->bid_px, s->bid_qty, &o.bid_px)"
+    | Ask_px -> Some "best(s->ask_px, s->ask_qty, &o.ask_px)"
+    | Bid_qty | Ask_qty -> None
+  in
+  List.filter_map Md.all_of_option_field ~f:value
+  |> List.iter ~f:(bprintf b "    if (!%s) return -1;\n");
+  bprintf
+    b
+    "    return (long)(md_put_option_ticker(out, ids, &o, %s) - out);\n}\n"
+    (delta_expr r.transit_from "s->ts_event")
+;;
+
+let emit_option_ticker b (t : Md.t) (r : option_ticker) =
+  bprintf
+    b
+    "int %s_replaces(const md_frame *f) {\n\
+    \    yyjson_val *v = %s;\n\
+    \    return v ? md_str_is(v, %s) : %d;\n\
+     }\n\n"
+    t.name
+    (expr root r.replaces.path)
+    (c_string r.replaces.equals)
+    (Bool.to_int r.replaces.default);
+  bprintf
+    b
+    "int %s_is_option(const md_frame *f) { return md_present(%s); }\n\n"
+    t.name
+    (expr root r.is_option);
+  emit_option_update b t r;
+  emit_option_emit b t r
+;;
+
 let source (t : Md.t) ~schema_id =
   let b = Buffer.create 4096 in
   bprintf b "%s" (banner t ~schema_id);
@@ -473,6 +630,7 @@ let source (t : Md.t) ~schema_id =
   (match t.records with
    | Trade r -> emit_trade b t r
    | Book r -> emit_book b t r
-   | Quote r -> emit_quote b t r);
+   | Quote r -> emit_quote b t r
+   | Option_ticker r -> emit_option_ticker b t r);
   Buffer.contents b
 ;;

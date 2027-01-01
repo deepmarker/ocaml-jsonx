@@ -299,3 +299,31 @@
  (alias runtest)
  (action
   (diff md_okx_bbo.h.expected md_okx_bbo.h.actual)))
+
+(rule
+ (target md_option_ticker.c.actual)
+ (deps
+  (:schema schemas/md-option.json)
+  (:mapping schemas/md-option.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_option_ticker.c.expected md_option_ticker.c.actual)))
+
+(rule
+ (target md_option_ticker.h.actual)
+ (deps
+  (:schema schemas/md-option.json)
+  (:mapping schemas/md-option.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_option_ticker.h.expected md_option_ticker.h.actual)))

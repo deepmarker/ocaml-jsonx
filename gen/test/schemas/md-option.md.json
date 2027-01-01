@@ -1,0 +1,99 @@
+{
+  "name": "md_option_ticker",
+  "schema": "md-option.json",
+  "description": "A ticker of an option as one OptionTicker message, from what its frames so far have said. What is not mapped is absent.",
+  "when": {
+    "path": [
+      "channel"
+    ],
+    "starts_with": [
+      "incremental_ticker.",
+      "ticker."
+    ]
+  },
+  "meta": [
+    {
+      "name": "channel",
+      "path": [
+        "channel"
+      ]
+    },
+    {
+      "name": "sym",
+      "path": [
+        "data",
+        "instrument_name"
+      ]
+    },
+    {
+      "name": "ts",
+      "path": [
+        "data",
+        "timestamp"
+      ],
+      "read": "int"
+    }
+  ],
+  "records": {
+    "kind": "option_ticker",
+    "replaces": {
+      "path": [
+        "data",
+        "type"
+      ],
+      "equals": "snapshot",
+      "default": true
+    },
+    "is_option": [
+      "data",
+      "mark_iv"
+    ],
+    "fields": {
+      "mark_px": [
+        "data",
+        "mark_price"
+      ],
+      "index_px": [
+        "data",
+        "index_price"
+      ],
+      "volume": [
+        "data",
+        "stats",
+        "volume"
+      ],
+      "bid_px": [
+        "data",
+        "best_bid_price"
+      ],
+      "bid_qty": [
+        "data",
+        "best_bid_amount"
+      ],
+      "delta": [
+        "data",
+        "greeks",
+        "delta"
+      ],
+      "rho": [
+        "data",
+        "greeks",
+        "rho"
+      ],
+      "mark_iv": [
+        "data",
+        "mark_iv"
+      ]
+    },
+    "greeks_scale": 8,
+    "iv_scale": 2,
+    "ts_event": {
+      "path": [
+        "data",
+        "timestamp"
+      ],
+      "unit": "ms"
+    },
+    "transit_from": "ts_event"
+  }
+}
