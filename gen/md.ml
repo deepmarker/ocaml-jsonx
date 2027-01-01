@@ -104,10 +104,20 @@ type snapshot =
   }
 [@@deriving sexp_of]
 
+(** What a level says is done to it, for a venue that says so (Deribit). *)
+type action =
+  { index : int
+  ; removes : string list (** the level is gone, whatever its size *)
+  ; sets : string list
+  }
+[@@deriving sexp_of]
+
 type book =
   { sides : (path * char) list
   ; price_index : int
   ; size_index : int
+  ; numbers : bool (** prices and sizes are JSON numbers, not strings *)
+  ; action : action option
   ; snapshot : snapshot option
     (** [None] for a venue whose messages are always deltas (Binance's diff
         depth): none ever replaces the book *)
@@ -121,7 +131,7 @@ type book =
   }
 [@@deriving sexp_of]
 
-type quote_side =
+type best_level =
   { path : path (** to the array of levels, best first *)
   ; price_index : int
   ; size_index : int
@@ -130,11 +140,19 @@ type quote_side =
   }
 [@@deriving sexp_of]
 
+type quote_side =
+  | Best_level of best_level
+  | Members of
+      { price : path
+      ; size : path
+      } (** two JSON numbers; a size of zero is a side with no order *)
+[@@deriving sexp_of]
+
 type quote =
   { bid : quote_side
   ; ask : quote_side
   ; ts_event : num list (** the first one present *)
-  ; sequence : num
+  ; sequence : num option
   ; transit_from : transit
   }
 [@@deriving sexp_of]
@@ -177,8 +195,31 @@ type option_ticker =
   }
 [@@deriving sexp_of]
 
+(** Trades of options and of other instruments, each naming its own: a frame may hold
+    several instruments'. The reader takes them out of the frame, and each is then a
+    message of its own. Prices and sizes are JSON numbers. *)
+type fills =
+  { each : path (** to the array of fills, ending in [Each] *)
+  ; symbol : path
+  ; is_option : path (** the member an option's has *)
+  ; price : path
+  ; size : path
+  ; side : path
+  ; side_map : (string * char) list
+  ; mark_px : path
+  ; index_px : path
+  ; iv : path
+  ; iv_scale : int
+  ; block : path (** the member a block trade has *)
+  ; combo : path (** the member the leg of a combo has *)
+  ; ts_event : num
+  ; sequence : num
+  }
+[@@deriving sexp_of]
+
 type records =
   | Trade of trade
+  | Fills of fills
   | Book of book
   | Quote of quote
   | Option_ticker of option_ticker
@@ -612,6 +653,70 @@ let ts_sources ir tv =
   nums
 ;;
 
+(* The array of fills, and what it holds. *)
+let each_of ir v =
+  let open Result.Let_syntax in
+  let%bind each = path_of "records" v "each" in
+  let%bind _, crosses, element = leaf ir ir.root each in
+  let%bind () =
+    match List.last each, crosses with
+    | Some Each, true -> Ok ()
+    | _ -> errf "each must name an array, ending in \"*\""
+  in
+  match%bind Meta.resolve ir element with
+  | Ir.Object _ -> Ok (each, element)
+  | _ -> errf "each must reach objects"
+;;
+
+(* The side of a fill: every value the schema allows, as a letter. *)
+let side_of ir ~base v =
+  let open Result.Let_syntax in
+  let%bind side_v = get "records" v "side" in
+  let%bind () = only "side" side_v [ "path"; "map" ] in
+  let%bind p = path_of "side" side_v "path" in
+  let%bind l = record_leaf ir ~base ~what:"side" p in
+  let%bind allowed =
+    match enum_values l with
+    | Some vs -> Ok vs
+    | None -> errf "side must be an enum in the schema"
+  in
+  let%bind m = get "side" side_v "map" in
+  let%bind pairs = decode "side.map" Jsonx.Dec.members m in
+  let letter (k, x) =
+    let%bind s = decode (sprintf "side.map.%s" k) Jsonx.Dec.string x in
+    let%bind c = single_char "side.map" s in
+    if Char.equal c 'B' || Char.equal c 'A'
+    then Ok (k, c)
+    else errf "side.map: %S is not B or A" s
+  in
+  let%bind mapped = List.map pairs ~f:letter |> Result.all in
+  let keys = List.map mapped ~f:fst |> List.sort ~compare:String.compare in
+  let want = List.sort allowed ~compare:String.compare in
+  if [%equal: string list] keys want
+  then Ok (p, mapped)
+  else
+    errf
+      "side.map translates %s and the schema allows %s"
+      (String.concat ~sep:"/" keys)
+      (String.concat ~sep:"/" want)
+;;
+
+(* A JSON number the schema lets the venue leave out or send as null. *)
+let check_number ?base ir ~what path =
+  let open Result.Let_syntax in
+  let%bind _, crosses, l =
+    match base with
+    | Some shape -> walk ir shape path ~required:true ~crosses:false
+    | None -> leaf ir ir.root path
+  in
+  if crosses
+  then errf "%s crosses an array" what
+  else (
+    match l with
+    | Scalar Float | Nullable (Scalar Float) -> Ok ()
+    | _ -> errf "%s must be a number" what)
+;;
+
 let check_trade ir v =
   let open Result.Let_syntax in
   let%bind () =
@@ -620,22 +725,10 @@ let check_trade ir v =
       v
       [ "kind"; "each"; "price"; "size"; "side"; "ts_event"; "sequence"; "transit_from" ]
   in
-  let%bind each = path_of "records" v "each" in
-  let%bind _, crosses, element = leaf ir ir.root each in
-  let%bind () =
-    match List.last each, crosses with
-    | Some Each, true -> Ok ()
-    | _ -> errf "each must name an array, ending in \"*\""
-  in
-  let%bind () =
-    match%bind Meta.resolve ir element with
-    | Ir.Object _ -> Ok ()
-    | _ -> errf "each must reach objects"
-  in
+  let%bind each, element = each_of ir v in
   let base = Some element in
   let%bind price_v = get "records" v "price" in
   let%bind size_v = get "records" v "size" in
-  let%bind side_v = get "records" v "side" in
   let%bind ts_v = get "records" v "ts_event" in
   let%bind seq_v = get "records" v "sequence" in
   let%bind transit_v = get "records" v "transit_from" in
@@ -663,42 +756,7 @@ let check_trade ir v =
     | Scalar Decimal -> Ok p
     | _ -> errf "size must be a decimal"
   in
-  let%bind side, side_map =
-    let%bind () = only "side" side_v [ "path"; "map" ] in
-    let%bind p = path_of "side" side_v "path" in
-    let%bind l = record_leaf ir ~base ~what:"side" p in
-    let%bind allowed =
-      match enum_values l with
-      | Some vs -> Ok vs
-      | None -> errf "side must be an enum in the schema"
-    in
-    let%bind m = get "side" side_v "map" in
-    let%bind pairs = decode "side.map" Jsonx.Dec.members m in
-    let%bind mapped =
-      List.map pairs ~f:(fun (k, x) ->
-        let%bind s = decode (sprintf "side.map.%s" k) Jsonx.Dec.string x in
-        let%bind c = single_char "side.map" s in
-        let%bind () =
-          if Char.equal c 'B' || Char.equal c 'A'
-          then Ok ()
-          else errf "side.map: %S is not B or A" s
-        in
-        Ok (k, c))
-      |> Result.all
-    in
-    let keys = List.map mapped ~f:fst |> List.sort ~compare:String.compare in
-    let want = List.sort allowed ~compare:String.compare in
-    let%bind () =
-      if [%equal: string list] keys want
-      then Ok ()
-      else
-        errf
-          "side.map translates %s and the schema allows %s"
-          (String.concat ~sep:"/" keys)
-          (String.concat ~sep:"/" want)
-    in
-    Ok (p, mapped)
-  in
+  let%bind side, side_map = side_of ir ~base v in
   let%bind ts_event =
     let%bind () = only "ts_event" ts_v [ "path"; "unit" ] in
     let%bind () = unit_ms "ts_event" ts_v in
@@ -712,6 +770,100 @@ let check_trade ir v =
   in
   let%bind transit_from = transit_of ir transit_v in
   Ok (Trade { each; price; size; side; side_map; ts_event; sequence; transit_from })
+;;
+
+let check_fills ir v =
+  let open Result.Let_syntax in
+  let%bind () =
+    only
+      "records"
+      v
+      [ "kind"
+      ; "each"
+      ; "symbol"
+      ; "is_option"
+      ; "price"
+      ; "size"
+      ; "side"
+      ; "mark_px"
+      ; "index_px"
+      ; "iv"
+      ; "iv_scale"
+      ; "block"
+      ; "combo"
+      ; "ts_event"
+      ; "sequence"
+      ; "transit_from"
+      ]
+  in
+  let%bind each, element = each_of ir v in
+  let base = Some element in
+  let required what ok ~says =
+    let%bind p = path_of "records" v what in
+    let%bind l = record_leaf ir ~base ~what p in
+    if ok l then Ok p else errf "%s must be %s" what says
+  in
+  let is_number : Ir.shape -> bool = function
+    | Scalar Float -> true
+    | _ -> false
+  in
+  let number what =
+    let%bind p = path_of "records" v what in
+    let%map () = check_number ~base:element ir ~what p in
+    p
+  in
+  let present what =
+    let%bind p = path_of "records" v what in
+    let%bind _, crosses, _ = walk ir element p ~required:true ~crosses:false in
+    if crosses then errf "%s crosses an array" what else Ok p
+  in
+  let%bind symbol = required "symbol" string_like ~says:"a string" in
+  let%bind is_option = present "is_option" in
+  let%bind price = required "price" is_number ~says:"a number" in
+  let%bind size = required "size" is_number ~says:"a number" in
+  let%bind side, side_map = side_of ir ~base v in
+  let%bind mark_px = number "mark_px" in
+  let%bind index_px = number "index_px" in
+  let%bind iv = number "iv" in
+  let%bind iv_scale = int_of "records" v "iv_scale" in
+  let%bind block = present "block" in
+  let%bind combo = present "combo" in
+  let%bind ts_event =
+    let%bind ts_v = get "records" v "ts_event" in
+    let%bind () = only "ts_event" ts_v [ "path"; "unit" ] in
+    let%bind () = unit_ms "ts_event" ts_v in
+    let%bind p = path_of "ts_event" ts_v "path" in
+    num_of ir ~base ~what:"ts_event" p
+  in
+  let%bind sequence =
+    let%bind seq_v = get "records" v "sequence" in
+    let%bind () = only "sequence" seq_v [ "path" ] in
+    let%bind p = path_of "sequence" seq_v "path" in
+    num_of ir ~base ~what:"sequence" p
+  in
+  let%bind () =
+    match%bind get "records" v "transit_from" >>= transit_of ir with
+    | Event_time -> Ok ()
+    | Time_from _ -> errf "transit_from of fills is \"ts_event\""
+  in
+  Ok
+    (Fills
+       { each
+       ; symbol
+       ; is_option
+       ; price
+       ; size
+       ; side
+       ; side_map
+       ; mark_px
+       ; index_px
+       ; iv
+       ; iv_scale
+       ; block
+       ; combo
+       ; ts_event
+       ; sequence
+       })
 ;;
 
 let check_snapshot ir v key =
@@ -751,7 +903,22 @@ let check_book ir v =
       ]
   in
   let%bind level_v = get "records" v "level" in
-  let%bind () = only "level" level_v [ "price"; "size" ] in
+  let%bind () = only "level" level_v [ "price"; "size"; "action" ] in
+  let%bind action =
+    match member level_v "action" with
+    | None -> Ok None
+    | Some av ->
+      let what = "level.action" in
+      let%bind () = only what av [ "at"; "removes"; "sets" ] in
+      let values key =
+        let%bind x = get what av key in
+        decode (sprintf "%s.%s" what key) one_or_more x
+      in
+      let%bind index = int_of what av "at" in
+      let%bind removes = values "removes" in
+      let%map sets = values "sets" in
+      Some { index; removes; sets }
+  in
   let%bind price_index = int_of "level" level_v "price" in
   let%bind size_index = int_of "level" level_v "size" in
   let%bind sides_v = get "records" v "sides" in
@@ -772,34 +939,45 @@ let check_book ir v =
           else errf "%s: %S is not B or A" what ch
         in
         let%bind l = record_leaf ir ~base:None ~what p in
-        let%bind () =
+        let%bind numbers =
           match%bind Meta.resolve ir l with
           | Ir.Array elt ->
             (match%bind Meta.resolve ir elt with
              | Ir.Tuple shapes ->
-               let%bind price_shape =
-                 Option.value_map
-                   (List.nth shapes price_index)
-                   ~default:(errf "%s: no level position %d" what price_index)
-                   ~f:Result.return
+               let at i =
+                 match List.nth shapes i with
+                 | Some shape -> Meta.resolve ir shape
+                 | None -> errf "%s: no level position %d" what i
                in
-               let%bind size_shape =
-                 Option.value_map
-                   (List.nth shapes size_index)
-                   ~default:(errf "%s: no level position %d" what size_index)
-                   ~f:Result.return
+               let%bind price_shape = at price_index in
+               let%bind size_shape = at size_index in
+               let%bind () =
+                 match action with
+                 | None -> Ok ()
+                 | Some { index; _ } ->
+                   let%bind l = at index in
+                   if string_like l
+                   then Ok ()
+                   else errf "%s: a level's action must be a string" what
                in
-               let%bind price_shape = Meta.resolve ir price_shape in
-               let%bind size_shape = Meta.resolve ir size_shape in
                (match price_shape, size_shape with
-                | Scalar Decimal, Scalar Decimal -> Ok ()
-                | _ -> errf "%s: a level's price and size must be decimals" what)
+                | Scalar Decimal, Scalar Decimal -> Ok false
+                | Scalar Float, Scalar Float -> Ok true
+                | _ ->
+                  errf "%s: a level's price and size must be decimals, or numbers" what)
              | _ -> errf "%s: a level must be a positional array" what)
           | _ -> errf "%s must be an array" what
         in
-        Ok (p, c))
+        Ok (numbers, (p, c)))
       |> Result.all
   in
+  let%bind numbers =
+    let all = List.map sides ~f:fst in
+    match List.all_equal all ~equal:Bool.equal with
+    | Some numbers -> Ok numbers
+    | None -> errf "sides: the levels of one have numbers and those of another do not"
+  in
+  let sides = List.map sides ~f:snd in
   let%bind snapshot =
     let%bind snap_v = get "records" v "snapshot" in
     match Yyjson.string_value snap_v with
@@ -840,6 +1018,8 @@ let check_book ir v =
        { sides
        ; price_index
        ; size_index
+       ; numbers
+       ; action
        ; snapshot
        ; ts_event
        ; first_id
@@ -854,8 +1034,19 @@ let check_quote ir v =
   let%bind () =
     only "records" v [ "kind"; "bid"; "ask"; "ts_event"; "sequence"; "transit_from" ]
   in
-  let side what =
-    let%bind sv = get "records" v what in
+  let members what sv =
+    let%bind () = only what sv [ "price"; "size" ] in
+    let number key =
+      let%bind p = path_of what sv key in
+      match%bind record_leaf ir ~base:None ~what:(what ^ "." ^ key) p with
+      | Scalar Float -> Ok p
+      | _ -> errf "%s.%s must be a number" what key
+    in
+    let%bind price = number "price" in
+    let%map size = number "size" in
+    Members { price; size }
+  in
+  let best_level what sv =
     let%bind () = only what sv [ "path"; "price"; "size"; "count" ] in
     let%bind p = path_of what sv "path" in
     let%bind price_index = int_of what sv "price" in
@@ -901,7 +1092,13 @@ let check_quote ir v =
       | Some _ ->
         errf "%s: a level's count must be an integer, or a string of digits" what
     in
-    Ok { path = p; price_index; size_index; count_index; count_digits }
+    Ok (Best_level { path = p; price_index; size_index; count_index; count_digits })
+  in
+  let side what =
+    let%bind sv = get "records" v what in
+    match member sv "path" with
+    | Some _ -> best_level what sv
+    | None -> members what sv
   in
   let%bind bid = side "bid" in
   let%bind ask = side "ask" in
@@ -910,10 +1107,12 @@ let check_quote ir v =
     ts_sources ir tv
   in
   let%bind sequence =
-    let%bind sv = get "records" v "sequence" in
-    let%bind () = only "sequence" sv [ "path" ] in
-    let%bind p = path_of "sequence" sv "path" in
-    num_of ir ~base:None ~what:"sequence" p
+    match member v "sequence" with
+    | None -> Ok None
+    | Some sv ->
+      let%bind () = only "sequence" sv [ "path" ] in
+      let%bind p = path_of "sequence" sv "path" in
+      num_of ir ~base:None ~what:"sequence" p |> Result.map ~f:Option.some
   in
   let%bind transit_from =
     let%bind tv = get "records" v "transit_from" in
@@ -924,18 +1123,6 @@ let check_quote ir v =
 
 let option_field_name field =
   Sexp.to_string (sexp_of_option_field field) |> String.uncapitalize
-;;
-
-(* A JSON number the schema lets the venue leave out or send as null. *)
-let check_number ir ~what path =
-  let open Result.Let_syntax in
-  let%bind _, crosses, l = leaf ir ir.root path in
-  if crosses
-  then errf "%s crosses an array" what
-  else (
-    match l with
-    | Scalar Float | Nullable (Scalar Float) -> Ok ()
-    | _ -> errf "%s must be a number" what)
 ;;
 
 let check_option_ticker ir v =
@@ -1014,8 +1201,9 @@ let check ir v =
        | "trade" -> check_trade ir records
        | "book" -> check_book ir records
        | "quote" -> check_quote ir records
+       | "fills" -> check_fills ir records
        | "option_ticker" -> check_option_ticker ir records
-       | k -> errf "unknown kind %S (trade, book, quote or option_ticker)" k)
+       | k -> errf "unknown kind %S (trade, fills, book, quote or option_ticker)" k)
   in
   Ok { name; schema; when_; meta; records }
 ;;

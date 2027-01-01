@@ -1,0 +1,33 @@
+{
+  "name": "md_number_book",
+  "schema": "md-number-book.json",
+  "description": "A book whose numbers are JSON numbers and whose levels say what is done to them.",
+  "when": { "path": ["channel"], "starts_with": "book." },
+  "meta": [
+    { "name": "channel", "path": ["channel"] },
+    { "name": "sym", "path": ["data", "instrument_name"] },
+    { "name": "ts", "path": ["data", "timestamp"], "read": "int" },
+    { "name": "change_id", "path": ["data", "change_id"], "read": "int" },
+    { "name": "prev_change_id", "path": ["data", "prev_change_id"], "read": "int" }
+  ],
+  "records": {
+    "kind": "book",
+    "sides": [
+      { "path": ["data", "bids"], "side": "B" },
+      { "path": ["data", "asks"], "side": "A" }
+    ],
+    "level": {
+      "price": 1,
+      "size": 2,
+      "action": { "at": 0, "removes": "delete", "sets": ["new", "change"] }
+    },
+    "snapshot": { "path": ["data", "type"], "equals": "snapshot", "default": false },
+    "ts_event": { "path": ["data", "timestamp"], "unit": "ms" },
+    "first_id": {
+      "path": ["data", "change_id"],
+      "delta": { "path": ["data", "prev_change_id"], "plus": 1 }
+    },
+    "last_id": { "path": ["data", "change_id"] },
+    "transit_from": "ts_event"
+  }
+}

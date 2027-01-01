@@ -635,6 +635,92 @@ let md_okx_rejects () =
     ~says:{|an empty starts_with|}
 ;;
 
+(* What a venue whose numbers are JSON numbers adds (Deribit): an action per level, sides
+   that are members of the frame, and trades of several instruments. *)
+let md_number_rejects () =
+  let refuser name =
+    let ir =
+      match Jsondec_gen.Schema.of_string (load (name ^ ".json")) with
+      | Ok ir -> ir
+      | Error e -> failf "%s: %s" name (Jsondec_gen.Schema.to_string_hum e)
+    in
+    let mapping = load (name ^ ".md.json") in
+    let check what mapping ~says =
+      match Jsondec_gen.Md.of_string ir mapping, says with
+      | Ok _, None -> ()
+      | Ok _, Some _ -> failf "%s: should have been refused" what
+      | Error e, None -> failf "%s: %s" what (Jsondec_gen.Md.to_string_hum e)
+      | Error e, Some says ->
+        let message = Jsondec_gen.Md.to_string_hum e in
+        if not (String.is_substring message ~substring:says)
+        then failf "%s: refused, but for %S, which does not say %S" what message says
+    in
+    check name mapping ~says:None;
+    fun what ~pattern ~with_ ~says ->
+      if not (String.is_substring mapping ~substring:pattern)
+      then failf "%s: the mapping has no %S to change" what pattern;
+      check what (String.substr_replace_first mapping ~pattern ~with_) ~says:(Some says)
+  in
+  let refuse = refuser "md-number-book" in
+  refuse
+    "a level of a string and a number"
+    ~pattern:{|"price": 1|}
+    ~with_:{|"price": 0|}
+    ~says:{|must be decimals, or numbers|};
+  refuse
+    "an action that is a number"
+    ~pattern:{|"at": 0|}
+    ~with_:{|"at": 2|}
+    ~says:{|action must be a string|};
+  refuse
+    "an action the level does not have"
+    ~pattern:{|"at": 0|}
+    ~with_:{|"at": 3|}
+    ~says:{|no level position|};
+  refuse
+    "no action that removes"
+    ~pattern:{|"removes": "delete", |}
+    ~with_:""
+    ~says:{|removes|};
+  let refuse = refuser "md-number-quote" in
+  refuse
+    "a price that is not a number"
+    ~pattern:{|"best_bid_price"|}
+    ~with_:{|"instrument_name"|}
+    ~says:{|bid.price must be a number|};
+  refuse
+    "a count"
+    ~pattern:{|"best_bid_amount"]|}
+    ~with_:{|"best_bid_amount"], "count": 1|}
+    ~says:{|found the key|};
+  let refuse = refuser "md-number-trades" in
+  refuse
+    "an each that is not an array"
+    ~pattern:{|"each": ["data", "*"]|}
+    ~with_:{|"each": ["data"]|}
+    ~says:{|each must|};
+  refuse
+    "a side without one of its values"
+    ~pattern:{|, "sell": "A"|}
+    ~with_:""
+    ~says:{|side.map translates|};
+  refuse
+    "a price that may be absent"
+    ~pattern:{|"price": ["price"]|}
+    ~with_:{|"price": ["iv"]|}
+    ~says:{|price|};
+  refuse
+    "a volatility that is a string"
+    ~pattern:{|"iv": ["iv"]|}
+    ~with_:{|"iv": ["trade_id"]|}
+    ~says:{|iv must be a number|};
+  refuse
+    "a mark the schema does not have"
+    ~pattern:{|"mark_px": ["mark_price"]|}
+    ~with_:{|"mark_px": ["mark"]|}
+    ~says:{|declares no member|}
+;;
+
 let () =
   run
     "jsondec_gen"
@@ -654,6 +740,7 @@ let () =
     ; ( "md"
       , [ test_case "rejects" `Quick md_rejects
         ; test_case "rejects (strings, quotes)" `Quick md_okx_rejects
+        ; test_case "rejects (numbers, fills)" `Quick md_number_rejects
         ] )
     ]
 ;;

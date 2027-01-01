@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deribit/ws/book",
+  "title": "BookWire",
+  "description": "Channel book.*: a snapshot or the levels that changed; each level is [action, price, size], action new, change or delete. type is absent on changes. Prices and sizes are JSON numbers, read as floats as the codec reads them and converted afterwards; times are integer milliseconds. The schema describes the notification's params object (channel, data). Captured verbatim in lib_deribit/test/frames.jsonl.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "channel",
+    "data"
+  ],
+  "properties": {
+    "channel": {
+      "type": "string"
+    },
+    "data": {
+      "$ref": "#/$defs/body"
+    }
+  },
+  "$defs": {
+    "level": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "timestamp",
+        "instrument_name",
+        "change_id",
+        "bids",
+        "asks"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "instrument_name": {
+          "type": "string"
+        },
+        "change_id": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "prev_change_id": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "type": {
+          "enum": [
+            "snapshot",
+            "change"
+          ],
+          "x-ocaml-name": "typ"
+        },
+        "bids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/level"
+          }
+        },
+        "asks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/level"
+          }
+        }
+      }
+    }
+  }
+}

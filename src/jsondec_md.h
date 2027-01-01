@@ -171,6 +171,11 @@ static inline int md_scaled_opt(double x, int scale, int64_t absent, int64_t *ou
     return md_scaled_number(x, scale, out);
 }
 
+/* A JSON number that must be there, scaled by 10^scale. */
+static inline int md_scaled_json(yyjson_val *v, int scale, int64_t *out) {
+    return v && yyjson_is_num(v) && md_scaled_number(yyjson_get_num(v), scale, out);
+}
+
 /* A price: a decimal string, scaled by 10^scale. */
 static inline int md_price(yyjson_val *v, int scale, int64_t *out) {
     int64_t m;

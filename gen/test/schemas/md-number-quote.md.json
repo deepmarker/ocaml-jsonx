@@ -1,0 +1,18 @@
+{
+  "name": "md_number_quote",
+  "schema": "md-number-quote.json",
+  "description": "A quote whose sides are members of the frame.",
+  "when": { "path": ["channel"], "starts_with": "quote." },
+  "meta": [
+    { "name": "channel", "path": ["channel"] },
+    { "name": "sym", "path": ["data", "instrument_name"] },
+    { "name": "ts", "path": ["data", "timestamp"], "read": "int" }
+  ],
+  "records": {
+    "kind": "quote",
+    "bid": { "price": ["data", "best_bid_price"], "size": ["data", "best_bid_amount"] },
+    "ask": { "price": ["data", "best_ask_price"], "size": ["data", "best_ask_amount"] },
+    "ts_event": { "path": ["data", "timestamp"], "unit": "ms" },
+    "transit_from": "ts_event"
+  }
+}

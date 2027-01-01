@@ -127,6 +127,48 @@ let declare_option_ticker b (t : Md.t) =
     t.name
 ;;
 
+let declare_fills b (t : Md.t) =
+  bprintf
+    b
+    "/* One trade, out of its frame: all but [sym], which points into it, may be copied. \
+     A number\n\
+    \   that is absent is NaN. */\n\
+     typedef struct {\n\
+    \    const char *sym;\n\
+    \    size_t sym_len;\n\
+    \    int64_t ts_event;\n\
+    \    int64_t sequence;\n\
+    \    double price;\n\
+    \    double size;\n\
+    \    double mark_px;\n\
+    \    double index_px;\n\
+    \    double iv;\n\
+    \    char side;\n\
+    \    uint8_t is_option;\n\
+    \    uint8_t block;\n\
+    \    uint8_t combo;\n\
+     } %s_fill_t;\n\n"
+    t.name;
+  bprintf
+    b
+    "/* How many trades the frame holds, or -1. */\nlong %s_count(const md_frame *f);\n\n"
+    t.name;
+  bprintf
+    b
+    "/* All of them, into [out]. 0 if one is not what the schema says. */\n\
+     int %s_read(const md_frame *f, %s_fill_t *out);\n\n"
+    t.name
+    t.name;
+  bprintf
+    b
+    "/* The message of one, into [out], which holds md_option_trade_size() bytes: an \
+     option's\n\
+    \   trade is the longest. Its length, or -1 if a value does not fit. */\n\
+     long %s_emit(const %s_fill_t *s, const md_ids *ids, uint8_t *out);\n\n"
+    t.name
+    t.name
+;;
+
 let header (t : Md.t) ~schema_id =
   let b = Buffer.create 1024 in
   let guard = String.uppercase t.name ^ "_H" in
@@ -161,6 +203,7 @@ let header (t : Md.t) ~schema_id =
   bprintf b "int %s_meta(const md_frame *f, %s_meta_t *m);\n\n" t.name t.name;
   (match t.records with
    | Trade _ | Book _ | Quote _ -> declare_emit b t
+   | Fills _ -> declare_fills b t
    | Option_ticker _ -> declare_option_ticker b t);
   bprintf b "#ifdef __cplusplus\n}\n#endif\n\n#endif\n";
   Buffer.contents b
@@ -319,13 +362,27 @@ let emit_meta b (t : Md.t) =
 
 (* {1 Trades} *)
 
+let array_of_fills each =
+  match split_each each with
+  | prefix, Some [] -> expr root prefix
+  | _ -> failwith "emit_md: each does not end in *"
+;;
+
+(* [dst] gets the letter of the side [sv], and [refuse] is for one that has none. *)
+let emit_side b side_map ~dst ~refuse =
+  List.iteri side_map ~f:(fun i (wire, c) ->
+    bprintf
+      b
+      "        %sif (md_str_is(sv, %s)) %s = '%c';\n"
+      (if i = 0 then "" else "else ")
+      (c_string wire)
+      dst
+      c);
+  bprintf b "        else %s;\n" refuse
+;;
+
 let emit_trade b (t : Md.t) (r : trade) =
-  let arr_path =
-    match split_each r.each with
-    | prefix, Some [] -> prefix
-    | _ -> failwith "emit_md: each does not end in *"
-  in
-  let arr = expr root arr_path in
+  let arr = array_of_fills r.each in
   bprintf b "long %s_need(const md_frame *f) {\n" t.name;
   bprintf b "    yyjson_val *a = %s;\n" arr;
   bprintf b "    if (!a || !yyjson_is_arr(a)) return -1;\n";
@@ -346,14 +403,7 @@ let emit_trade b (t : Md.t) (r : trade) =
     b
     "        if (!md_size(%s, ids->qty_scale, &size)) return -1;\n"
     (expr "e" r.size);
-  List.iteri r.side_map ~f:(fun i (wire, c) ->
-    bprintf
-      b
-      "        %sif (md_str_is(sv, %s)) side = '%c';\n"
-      (if i = 0 then "" else "else ")
-      (c_string wire)
-      c);
-  bprintf b "        else return -1;\n";
+  emit_side b r.side_map ~dst:"side" ~refuse:"return -1";
   bprintf
     b
     "        if (!%s) return -1;\n"
@@ -367,6 +417,87 @@ let emit_trade b (t : Md.t) (r : trade) =
     "        p = md_put_trade(p, ids, ts, price, size, side, seq, %s);\n"
     (delta_expr r.transit_from "ts");
   bprintf b "    }\n    return (long)(p - out);\n}\n"
+;;
+
+(* {1 Fills} *)
+
+let emit_fills_read b (t : Md.t) (r : fills) =
+  let arr = array_of_fills r.each in
+  let line fmt = ksprintf (fun s -> bprintf b "        %s\n" s) fmt in
+  bprintf
+    b
+    "long %s_count(const md_frame *f) {\n\
+    \    yyjson_val *a = %s;\n\
+    \    return a && yyjson_is_arr(a) ? (long)yyjson_arr_size(a) : -1;\n\
+     }\n\n"
+    t.name
+    arr;
+  bprintf
+    b
+    "int %s_read(const md_frame *f, %s_fill_t *out) {\n\
+    \    yyjson_val *a = %s, *e;\n\
+    \    size_t i, n;\n\
+    \    if (!a || !yyjson_is_arr(a)) return 0;\n\
+    \    yyjson_arr_foreach(a, i, n, e) {\n"
+    t.name
+    t.name
+    arr;
+  line "%s_fill_t *s = &out[i];" t.name;
+  line "yyjson_val *sv = %s, *sym = %s;" (expr "e" r.side) (expr "e" r.symbol);
+  line "if (!sym || !yyjson_is_str(sym)) return 0;";
+  line "s->sym = yyjson_get_str(sym);";
+  line "s->sym_len = yyjson_get_len(sym);";
+  line "s->price = s->size = s->mark_px = s->index_px = s->iv = NAN;";
+  List.iter
+    [ "price", r.price
+    ; "size", r.size
+    ; "mark_px", r.mark_px
+    ; "index_px", r.index_px
+    ; "iv", r.iv
+    ]
+    ~f:(fun (field, path) ->
+      line "if (!md_number(%s, &s->%s)) return 0;" (expr "e" path) field);
+  line "if (isnan(s->price) || isnan(s->size)) return 0;";
+  emit_side b r.side_map ~dst:"s->side" ~refuse:"return 0";
+  line "if (!%s) return 0;" (read_ms r.ts_event (expr "e" r.ts_event.path) "s->ts_event");
+  line "if (!%s) return 0;" (read_int r.sequence (expr "e" r.sequence.path) "s->sequence");
+  List.iter
+    [ "is_option", r.is_option; "block", r.block; "combo", r.combo ]
+    ~f:(fun (field, path) ->
+      line "s->%s = (uint8_t)md_present(%s);" field (expr "e" path));
+  bprintf b "    }\n    return 1;\n}\n\n"
+;;
+
+let emit_fills b (t : Md.t) (r : fills) =
+  emit_fills_read b t r;
+  bprintf
+    b
+    "long %s_emit(const %s_fill_t *s, const md_ids *ids, uint8_t *out) {\n\
+    \    int64_t price, size, iv;\n\
+    \    md_option_fill o;\n\
+    \    int32_t delta = md_delta(ids, s->ts_event);\n\
+    \    if (!md_scaled_number(s->price, MD_PRICE_SCALE, &price)) return -1;\n\
+    \    if (!md_scaled_number(s->size, ids->qty_scale, &size)) return -1;\n\
+    \    if (!s->is_option)\n\
+    \        return (long)(md_put_trade(out, ids, s->ts_event, price, size, s->side, \
+     s->sequence, delta) - out);\n\
+    \    if (!md_scaled_opt(s->mark_px, MD_PRICE_SCALE, MD_NO_PRICE, &o.mark_px)) return \
+     -1;\n\
+    \    if (!md_scaled_opt(s->index_px, MD_PRICE_SCALE, MD_NO_PRICE, &o.index_px)) \
+     return -1;\n\
+    \    if (!md_scaled_opt(s->iv, %d, MD_NO_COUNT, &iv)) return -1;\n\
+    \    if (iv < 0 || iv > MD_NO_COUNT) return -1;\n\
+    \    o.iv = (uint32_t)iv;\n\
+    \    o.iv_exponent = %d;\n\
+    \    o.block = s->block;\n\
+    \    o.combo = s->combo;\n\
+    \    return (long)(md_put_option_trade(out, ids, s->ts_event, price, size, s->side, \
+     s->sequence, &o, delta) - out);\n\
+     }\n"
+    t.name
+    t.name
+    r.iv_scale
+    (-r.iv_scale)
 ;;
 
 (* {1 Books} *)
@@ -419,12 +550,32 @@ let emit_book b (t : Md.t) (r : book) =
     bprintf b "            int64_t price, size;\n";
     bprintf
       b
-      "            if (!md_price(md_idx(l, %d), MD_PRICE_SCALE, &price)) return -1;\n"
+      "            if (!%s(md_idx(l, %d), MD_PRICE_SCALE, &price)) return -1;\n"
+      (if r.numbers then "md_scaled_json" else "md_price")
       r.price_index;
-    bprintf
-      b
-      "            if (!md_size(md_idx(l, %d), ids->qty_scale, &size)) return -1;\n"
-      r.size_index;
+    let size =
+      sprintf
+        "if (!%s(md_idx(l, %d), ids->qty_scale, &size)) return -1;"
+        (if r.numbers then "md_scaled_json" else "md_size")
+        r.size_index
+    in
+    (match r.action with
+     | None -> bprintf b "            %s\n" size
+     | Some { index; removes; sets } ->
+       let any values =
+         List.map values ~f:(fun v -> sprintf "md_str_is(action, %s)" (c_string v))
+         |> String.concat ~sep:" || "
+       in
+       bprintf
+         b
+         "            yyjson_val *action = md_idx(l, %d);\n\
+         \            if (%s) size = 0;\n\
+         \            else if (!(%s)) return -1;\n\
+         \            else %s\n"
+         index
+         (any removes)
+         (any sets)
+         size);
     bprintf b "            p = md_put_level(p, '%c', price, size);\n" side;
     bprintf b "        }\n    }\n");
   emit_ts_event b r.ts_event;
@@ -459,7 +610,7 @@ let emit_book b (t : Md.t) (r : book) =
 
 (* A side's best level: absent when the side is empty, which is a price with
    no value and no size, not a refusal. *)
-let emit_quote_side b (q : quote_side) ~var =
+let emit_best_level b (q : best_level) ~var =
   bprintf b "    {\n        yyjson_val *a = %s;\n" (expr root q.path);
   bprintf b "        if (!a || !yyjson_is_arr(a)) return -1;\n";
   bprintf b "        yyjson_val *l = yyjson_arr_get_first(a);\n";
@@ -485,6 +636,25 @@ let emit_quote_side b (q : quote_side) ~var =
   bprintf b "        }\n    }\n"
 ;;
 
+let emit_quote_side b (side : quote_side) ~var =
+  match side with
+  | Best_level q -> emit_best_level b q ~var
+  | Members { price; size } ->
+    bprintf
+      b
+      "    {\n\
+      \        yyjson_val *px = %s, *sz = %s;\n\
+      \        if (!md_scaled_json(sz, ids->qty_scale, &%s_sz)) return -1;\n\
+      \        if (!md_scaled_json(px, MD_PRICE_SCALE, &%s_px)) return -1;\n\
+      \        if (yyjson_get_num(sz) == 0) %s_px = MD_NO_PRICE;\n\
+      \    }\n"
+      (expr root price)
+      (expr root size)
+      var
+      var
+      var
+;;
+
 let emit_quote b (t : Md.t) (r : quote) =
   bprintf b "long %s_need(const md_frame *f) {\n" t.name;
   bprintf b "    (void)f;\n    return (long)md_quote_size();\n}\n\n";
@@ -494,15 +664,15 @@ let emit_quote b (t : Md.t) (r : quote) =
     "    int64_t bid_px = MD_NO_PRICE, ask_px = MD_NO_PRICE, bid_sz = 0, ask_sz = 0;\n";
   bprintf
     b
-    "    uint32_t bid_ct = MD_NO_COUNT, ask_ct = MD_NO_COUNT;\n    int64_t ts_evt, seq;\n";
+    "    uint32_t bid_ct = MD_NO_COUNT, ask_ct = MD_NO_COUNT;\n\
+    \    int64_t ts_evt, seq%s;\n"
+    (if Option.is_none r.sequence then " = -1" else "");
   emit_quote_side b r.bid ~var:"bid";
   emit_quote_side b r.ask ~var:"ask";
   emit_ts_event b r.ts_event;
   transit_setup b r.transit_from ~ind:"    ";
-  bprintf
-    b
-    "    if (!%s) return -1;\n"
-    (read_int r.sequence (expr root r.sequence.path) "seq");
+  Option.iter r.sequence ~f:(fun n ->
+    bprintf b "    if (!%s) return -1;\n" (read_int n (expr root n.path) "seq"));
   bprintf
     b
     "    return (long)(md_put_quote(out, ids, ts_evt, bid_px, ask_px, bid_sz, ask_sz, \
@@ -631,6 +801,7 @@ let source (t : Md.t) ~schema_id =
    | Trade r -> emit_trade b t r
    | Book r -> emit_book b t r
    | Quote r -> emit_quote b t r
+   | Fills r -> emit_fills b t r
    | Option_ticker r -> emit_option_ticker b t r);
   Buffer.contents b
 ;;

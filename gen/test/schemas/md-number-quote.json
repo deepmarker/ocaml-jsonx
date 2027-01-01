@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deribit/ws/quote",
+  "title": "QuoteWire",
+  "description": "Channel quote.*: the best bid and ask. Prices and sizes are JSON numbers, read as floats as the codec reads them and converted afterwards; times are integer milliseconds. The schema describes the notification's params object (channel, data). Captured verbatim in lib_deribit/test/frames.jsonl.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "channel",
+    "data"
+  ],
+  "properties": {
+    "channel": {
+      "type": "string"
+    },
+    "data": {
+      "$ref": "#/$defs/body"
+    }
+  },
+  "$defs": {
+    "body": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "timestamp",
+        "instrument_name",
+        "best_bid_price",
+        "best_bid_amount",
+        "best_ask_price",
+        "best_ask_amount"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "instrument_name": {
+          "type": "string"
+        },
+        "best_bid_price": {
+          "type": "number"
+        },
+        "best_bid_amount": {
+          "type": "number"
+        },
+        "best_ask_price": {
+          "type": "number"
+        },
+        "best_ask_amount": {
+          "type": "number"
+        }
+      }
+    }
+  }
+}

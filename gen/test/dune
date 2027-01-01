@@ -327,3 +327,87 @@
  (alias runtest)
  (action
   (diff md_option_ticker.h.expected md_option_ticker.h.actual)))
+
+(rule
+ (target md_number_book.c.actual)
+ (deps
+  (:schema schemas/md-number-book.json)
+  (:mapping schemas/md-number-book.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_book.c.expected md_number_book.c.actual)))
+
+(rule
+ (target md_number_book.h.actual)
+ (deps
+  (:schema schemas/md-number-book.json)
+  (:mapping schemas/md-number-book.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_book.h.expected md_number_book.h.actual)))
+
+(rule
+ (target md_number_quote.c.actual)
+ (deps
+  (:schema schemas/md-number-quote.json)
+  (:mapping schemas/md-number-quote.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_quote.c.expected md_number_quote.c.actual)))
+
+(rule
+ (target md_number_quote.h.actual)
+ (deps
+  (:schema schemas/md-number-quote.json)
+  (:mapping schemas/md-number-quote.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_quote.h.expected md_number_quote.h.actual)))
+
+(rule
+ (target md_number_trades.c.actual)
+ (deps
+  (:schema schemas/md-number-trades.json)
+  (:mapping schemas/md-number-trades.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_trades.c.expected md_number_trades.c.actual)))
+
+(rule
+ (target md_number_trades.h.actual)
+ (deps
+  (:schema schemas/md-number-trades.json)
+  (:mapping schemas/md-number-trades.md.json)
+  (:gen %{bin:jsondec_gen}))
+ (action
+  (run %{gen} gen-md %{schema} %{mapping} -header -o %{target})))
+
+(rule
+ (alias runtest)
+ (action
+  (diff md_number_trades.h.expected md_number_trades.h.actual)))

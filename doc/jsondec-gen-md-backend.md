@@ -212,6 +212,31 @@ These numbers are JSON numbers, read as doubles, and are rounded as
 
 `starts_with` takes a list here: the venue has two channels for the same ticker.
 
+### A venue that sends its numbers as numbers: Deribit
+
+A level's price and size may be JSON numbers, as the schema says; they are then rounded
+as the option ticker's are. Three things more:
+
+- A level may say what is done to it. `"action": { "at": 0, "removes": "delete", "sets":
+  ["new", "change"] }` is its position and its values: a level that is removed has size 0
+  whatever it says, and another value drops the message.
+- A quote's side may be two members instead of an array of levels: `"bid": { "price":
+  [..], "size": [..] }`. A size of zero is a side with no order, and has no price.
+  `sequence` may be left out.
+- `fills` is the kind for trades of several instruments in one frame, some of them
+  options, each of which has its own ID and scale. Each is its own message, so they are
+  first taken out of the frame, in one pass, and written one by one, at once or later:
+
+```c
+long <name>_count(const md_frame *f);                 /* how many, or -1 */
+int  <name>_read(const md_frame *f, <name>_fill_t *out);
+long <name>_emit(const <name>_fill_t *s, const md_ids *ids, uint8_t *out);
+```
+
+A fill that has the member `is_option` names is written as an `OptionTrade`, with its
+mark, index, volatility and flags, and any other as a `Trade`. One fill that is not what
+the schema says refuses them all. The mappings are `deribit-{book,quote,trades}.md.json`.
+
 ### What every record kind fixes
 
 These are the format's conventions, not per-venue choices, so the mapping does not

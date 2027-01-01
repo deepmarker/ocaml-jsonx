@@ -1,0 +1,29 @@
+{
+  "name": "md_number_trades",
+  "schema": "md-number-trades.json",
+  "description": "Trades of options and of other instruments in one frame.",
+  "when": { "path": ["channel"], "starts_with": "trades." },
+  "meta": [
+    { "name": "channel", "path": ["channel"] },
+    { "name": "ts", "path": ["data", "*", "timestamp"], "read": "int", "reduce": "max" },
+    { "name": "seq", "path": ["data", "*", "trade_seq"], "read": "int", "reduce": "first" }
+  ],
+  "records": {
+    "kind": "fills",
+    "each": ["data", "*"],
+    "symbol": ["instrument_name"],
+    "is_option": ["iv"],
+    "price": ["price"],
+    "size": ["amount"],
+    "side": { "path": ["direction"], "map": { "buy": "B", "sell": "A" } },
+    "mark_px": ["mark_price"],
+    "index_px": ["index_price"],
+    "iv": ["iv"],
+    "iv_scale": 2,
+    "block": ["block_trade_id"],
+    "combo": ["combo_id"],
+    "ts_event": { "path": ["timestamp"], "unit": "ms" },
+    "sequence": { "path": ["trade_seq"] },
+    "transit_from": "ts_event"
+  }
+}

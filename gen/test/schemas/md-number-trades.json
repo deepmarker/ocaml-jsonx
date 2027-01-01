@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "deribit/ws/trades",
+  "title": "TradesWire",
+  "description": "Channels trades.*: an array of trades. Prices and sizes are JSON numbers, read as floats as the codec reads them and converted afterwards; times are integer milliseconds. The schema describes the notification's params object (channel, data). Captured verbatim in lib_deribit/test/frames.jsonl.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "channel",
+    "data"
+  ],
+  "properties": {
+    "channel": {
+      "type": "string"
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/trade"
+      }
+    }
+  },
+  "$defs": {
+    "trade": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "timestamp",
+        "price",
+        "trade_id",
+        "direction",
+        "instrument_name",
+        "amount",
+        "index_price",
+        "trade_seq",
+        "mark_price",
+        "tick_direction"
+      ],
+      "properties": {
+        "timestamp": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "price": {
+          "type": "number"
+        },
+        "trade_id": {
+          "type": "string"
+        },
+        "direction": {
+          "enum": [
+            "buy",
+            "sell"
+          ]
+        },
+        "instrument_name": {
+          "type": "string"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "index_price": {
+          "type": "number"
+        },
+        "trade_seq": {
+          "type": "integer",
+          "x-ocaml-repr": "int64"
+        },
+        "mark_price": {
+          "type": "number"
+        },
+        "tick_direction": {
+          "type": "integer"
+        },
+        "block_trade_id": {
+          "type": "string"
+        },
+        "combo_id": {
+          "type": "string"
+        },
+        "contracts": {
+          "type": "number"
+        },
+        "iv": {
+          "type": "number"
+        },
+        "liquidation": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
