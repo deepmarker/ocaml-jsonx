@@ -63,7 +63,7 @@ int md_okx_bbo_meta(const md_frame *f, md_okx_bbo_meta_t *m) {
 
 long md_okx_bbo_need(const md_frame *f) {
     (void)f;
-    return (long)sizeof(md_quote);
+    return (long)md_quote_size();
 }
 
 long md_okx_bbo_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
@@ -75,7 +75,7 @@ long md_okx_bbo_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
         if (!a || !yyjson_is_arr(a)) return -1;
         yyjson_val *l = yyjson_arr_get_first(a);
         if (l) {
-            if (!md_price(md_idx(l, 0), &bid_px)) return -1;
+            if (!md_price(md_idx(l, 0), MD_PRICE_SCALE, &bid_px)) return -1;
             if (!md_size(md_idx(l, 1), ids->qty_scale, &bid_sz)) return -1;
             {
                 int64_t c;
@@ -89,7 +89,7 @@ long md_okx_bbo_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
         if (!a || !yyjson_is_arr(a)) return -1;
         yyjson_val *l = yyjson_arr_get_first(a);
         if (l) {
-            if (!md_price(md_idx(l, 0), &ask_px)) return -1;
+            if (!md_price(md_idx(l, 0), MD_PRICE_SCALE, &ask_px)) return -1;
             if (!md_size(md_idx(l, 1), ids->qty_scale, &ask_sz)) return -1;
             {
                 int64_t c;

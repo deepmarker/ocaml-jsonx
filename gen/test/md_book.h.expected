@@ -2,6 +2,7 @@
 #ifndef MD_BOOK_H
 #define MD_BOOK_H
 
+#include "coinlake_md.h"
 #include "jsondec_md.h"
 
 #ifdef __cplusplus

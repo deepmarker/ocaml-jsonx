@@ -100,11 +100,11 @@ long md_book_need(const md_frame *f) {
         if (!a || !yyjson_is_arr(a)) return -1;
         levels += yyjson_arr_size(a);
     }
-    return (long)(sizeof(md_book) + levels * sizeof(md_level));
+    return (long)(md_book_size() + levels * md_level_size());
 }
 
 long md_book_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
-    uint8_t *p = out + sizeof(md_book);
+    uint8_t *p = out + md_book_size();
     size_t i, n;
     yyjson_val *l;
     int64_t ts_evt, first_id, last_id;
@@ -118,7 +118,7 @@ long md_book_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
         if (!a || !yyjson_is_arr(a)) return -1;
         yyjson_arr_foreach(a, i, n, l) {
             int64_t price, size;
-            if (!md_price(md_idx(l, 0), &price)) return -1;
+            if (!md_price(md_idx(l, 0), MD_PRICE_SCALE, &price)) return -1;
             if (!md_size(md_idx(l, 1), ids->qty_scale, &size)) return -1;
             p = md_put_level(p, 'B', price, size);
         }
@@ -128,7 +128,7 @@ long md_book_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
         if (!a || !yyjson_is_arr(a)) return -1;
         yyjson_arr_foreach(a, i, n, l) {
             int64_t price, size;
-            if (!md_price(md_idx(l, 0), &price)) return -1;
+            if (!md_price(md_idx(l, 0), MD_PRICE_SCALE, &price)) return -1;
             if (!md_size(md_idx(l, 1), ids->qty_scale, &size)) return -1;
             p = md_put_level(p, 'A', price, size);
         }

@@ -84,7 +84,11 @@ let header (t : Md.t) ~schema_id =
   let b = Buffer.create 1024 in
   let guard = String.uppercase t.name ^ "_H" in
   bprintf b "%s" (banner t ~schema_id);
-  bprintf b "#ifndef %s\n#define %s\n\n#include \"jsondec_md.h\"\n\n" guard guard;
+  bprintf
+    b
+    "#ifndef %s\n#define %s\n\n#include \"coinlake_md.h\"\n#include \"jsondec_md.h\"\n\n"
+    guard
+    guard;
   bprintf b "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n";
   bprintf b "/* What [%s_meta] reads. Strings point into the frame. */\n" t.name;
   bprintf b "typedef struct {\n";
@@ -278,7 +282,7 @@ let emit_trade b (t : Md.t) (r : trade) =
   bprintf b "long %s_need(const md_frame *f) {\n" t.name;
   bprintf b "    yyjson_val *a = %s;\n" arr;
   bprintf b "    if (!a || !yyjson_is_arr(a)) return -1;\n";
-  bprintf b "    return (long)yyjson_arr_size(a) * (long)sizeof(md_trade);\n}\n\n";
+  bprintf b "    return (long)yyjson_arr_size(a) * (long)md_trade_size();\n}\n\n";
   bprintf b "long %s_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {\n" t.name;
   bprintf b "    yyjson_val *a = %s, *e;\n" arr;
   bprintf b "    uint8_t *p = out;\n    size_t i, n;\n";
@@ -287,7 +291,10 @@ let emit_trade b (t : Md.t) (r : trade) =
   bprintf b "    yyjson_arr_foreach(a, i, n, e) {\n";
   bprintf b "        int64_t price, size, ts, seq;\n        char side;\n";
   bprintf b "        yyjson_val *sv = %s;\n" (expr "e" r.side);
-  bprintf b "        if (!md_price(%s, &price)) return -1;\n" (expr "e" r.price);
+  bprintf
+    b
+    "        if (!md_price(%s, MD_PRICE_SCALE, &price)) return -1;\n"
+    (expr "e" r.price);
   bprintf
     b
     "        if (!md_size(%s, ids->qty_scale, &size)) return -1;\n"
@@ -351,11 +358,11 @@ let emit_book b (t : Md.t) (r : book) =
     bprintf b "    {\n        yyjson_val *a = %s;\n" (expr root path);
     bprintf b "        if (!a || !yyjson_is_arr(a)) return -1;\n";
     bprintf b "        levels += yyjson_arr_size(a);\n    }\n");
-  bprintf b "    return (long)(sizeof(md_book) + levels * sizeof(md_level));\n}\n\n";
+  bprintf b "    return (long)(md_book_size() + levels * md_level_size());\n}\n\n";
   bprintf b "long %s_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {\n" t.name;
   bprintf
     b
-    "    uint8_t *p = out + sizeof(md_book);\n    size_t i, n;\n    yyjson_val *l;\n";
+    "    uint8_t *p = out + md_book_size();\n    size_t i, n;\n    yyjson_val *l;\n";
   bprintf b "    int64_t ts_evt, first_id, last_id;\n";
   snapshot_code "    ";
   List.iter r.sides ~f:(fun (path, side) ->
@@ -365,7 +372,7 @@ let emit_book b (t : Md.t) (r : book) =
     bprintf b "            int64_t price, size;\n";
     bprintf
       b
-      "            if (!md_price(md_idx(l, %d), &price)) return -1;\n"
+      "            if (!md_price(md_idx(l, %d), MD_PRICE_SCALE, &price)) return -1;\n"
       r.price_index;
     bprintf
       b
@@ -412,7 +419,7 @@ let emit_quote_side b (q : quote_side) ~var =
   bprintf b "        if (l) {\n";
   bprintf
     b
-    "            if (!md_price(md_idx(l, %d), &%s_px)) return -1;\n"
+    "            if (!md_price(md_idx(l, %d), MD_PRICE_SCALE, &%s_px)) return -1;\n"
     q.price_index
     var;
   bprintf
@@ -433,7 +440,7 @@ let emit_quote_side b (q : quote_side) ~var =
 
 let emit_quote b (t : Md.t) (r : quote) =
   bprintf b "long %s_need(const md_frame *f) {\n" t.name;
-  bprintf b "    (void)f;\n    return (long)sizeof(md_quote);\n}\n\n";
+  bprintf b "    (void)f;\n    return (long)md_quote_size();\n}\n\n";
   bprintf b "long %s_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {\n" t.name;
   bprintf
     b

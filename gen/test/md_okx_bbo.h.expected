@@ -2,6 +2,7 @@
 #ifndef MD_OKX_BBO_H
 #define MD_OKX_BBO_H
 
+#include "coinlake_md.h"
 #include "jsondec_md.h"
 
 #ifdef __cplusplus

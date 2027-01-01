@@ -13,7 +13,7 @@ generator that writes the decoders for you from a JSON Schema.
 |---|---|
 | `Jsonx.Dec` | decoder combinators over a parsed yyjson document: members, arrays, tuples, discriminated unions, exact `Decimal.t` for decimal strings |
 | `Jsonx.Enc` | the runtime of the generated direct encoders |
-| `Jsonx.Md` + `jsondec_md.h` | the runtime of the C readers `gen-md` writes: a frame pool and the message writers, for programs that turn feed frames into Coinlake market data messages (SBE) without building OCaml values |
+| `Jsonx.Md` + `jsondec_md.h` | the runtime of the C readers `gen-md` writes: a frame pool and exact decimals, for programs that turn feed frames into Coinlake market data messages (SBE) without building OCaml values |
 | `jsondec_gen` | the generator |
 
 ## The generator
@@ -47,8 +47,9 @@ see [`gen/test/schemas`](gen/test/schemas) for worked examples, with the
 generated output beside them ([`gen/test`](gen/test), `*.expected`) so a change
 to the generator shows up as a reviewable diff.
 
-For the C backend, a consumer lists `jsonx` in its `(libraries)`; the header is
-exported with the library, so its stubs can `#include <jsondec_md.h>`.
+For the C backend, a consumer lists `jsonx` and `coinlake_md.c`, from
+[`coinlake_md`](https://github.com/deepmarker/ocaml-coinlake-md), in its `(libraries)`:
+the first has `jsondec_md.h`, the second `coinlake_md.h`, which writes the messages.
 
 More in [`doc/`](doc): the design of the generator and of the market data backend.
 

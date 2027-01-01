@@ -68,7 +68,7 @@ int md_trades_meta(const md_frame *f, md_trades_meta_t *m) {
 long md_trades_need(const md_frame *f) {
     yyjson_val *a = md_obj(f->root, "data");
     if (!a || !yyjson_is_arr(a)) return -1;
-    return (long)yyjson_arr_size(a) * (long)sizeof(md_trade);
+    return (long)yyjson_arr_size(a) * (long)md_trade_size();
 }
 
 long md_trades_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
@@ -82,7 +82,7 @@ long md_trades_emit(const md_frame *f, const md_ids *ids, uint8_t *out) {
         int64_t price, size, ts, seq;
         char side;
         yyjson_val *sv = md_obj(e, "S");
-        if (!md_price(md_obj(e, "p"), &price)) return -1;
+        if (!md_price(md_obj(e, "p"), MD_PRICE_SCALE, &price)) return -1;
         if (!md_size(md_obj(e, "v"), ids->qty_scale, &size)) return -1;
         if (md_str_is(sv, "Buy")) side = 'B';
         else if (md_str_is(sv, "Sell")) side = 'A';

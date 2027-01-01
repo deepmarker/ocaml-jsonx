@@ -3,8 +3,8 @@
 ;   Jsonx.Dec  decoder combinators over a parsed yyjson document
 ;   Jsonx.Enc  runtime of the generated direct yyjson encoders
 ;   Jsonx.Md  runtime of the C readers `jsondec_gen gen-md` generates (see
-;              jsondec_md.h): one frame pool and the record writers, shared by
-;              every generated reader in a program. It has no OCaml values; name
+;              jsondec_md.h): one frame pool and the decimals, shared by every
+;              generated reader in a program. It has no OCaml values; name
 ;              it with `module _ = Jsonx.Md` so that dune's unused-libs check
 ;              sees the dependency. A consumer includes the header through a
 ;              copy_files of jsondec_md.h.

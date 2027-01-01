@@ -47,9 +47,10 @@ The schema stays the wire alone. The mapping says what the wire becomes.
 
 ## The C interface
 
-A small runtime (`lib/jsonx/jsondec_md.{h,c}`, shared by
-every mapping) reads a frame once into a pooled yyjson document, `md_frame`,
-and holds the record layouts and the decimal and timestamp helpers. Each
+A small runtime (`src/jsondec_md.{h,c}`, shared by every mapping) reads a
+frame once into a pooled yyjson document, `md_frame`, and holds the decimal and
+timestamp helpers. The messages and their writers are `coinlake_md.h`, of the
+`coinlake_md` library, over the C codec generated from the schema. Each
 mapping generates one translation unit over it, named after the mapping:
 
 ```c
